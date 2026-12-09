@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jurnal Belajar Kelas — Halaman Publik</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="public">
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">JB</div>
+        <div>
+          <h1 id="app-title" class="brand-title">Jurnal Belajar Kelas</h1>
+          <p id="app-subtitle" class="brand-subtitle">Sistem Pencatatan KBM Harian</p>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Navigasi utama">
+        <span id="connection-badge" class="status-pill status-demo">Mode Demo Lokal</span>
+        <a href="index.html" class="nav-link active" aria-current="page">Halaman Publik</a>
+        <a href="admin.html" class="nav-link nav-cta">Halaman Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div id="demo-banner" class="alert-banner" hidden>
+      <div>
+        <strong>Mode Demo Lokal aktif:</strong> Data saat ini disimpan sementara di browser. Untuk menyimpan ke <strong>Google Spreadsheet</strong>, hubungkan URL Google Apps Script melalui <a href="admin.html">Halaman Admin</a> atau file <code>config.js</code>.
+      </div>
+    </div>
+
+    <section class="stats-grid" aria-label="Ringkasan data jurnal">
+      <div class="stat-card">
+        <span class="stat-label">Total Jurnal</span>
+        <strong id="stat-total" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Jurnal Hari Ini</span>
+        <strong id="stat-today" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Kelas Tercatat</span>
+        <strong id="stat-classes" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Guru Pengajar</span>
+        <strong id="stat-teachers" class="stat-value">0</strong>
+      </div>
+    </section>
+
+    <section class="panel filter-panel" aria-label="Filter dan pencarian jurnal">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Daftar Jurnal Pembelajaran</h2>
+          <p class="panel-desc">Tampilan publik (hanya baca) untuk memantau materi dan catatan kelas.</p>
+        </div>
+        <div class="toolbar-actions no-print">
+          <button type="button" id="btn-refresh" class="btn btn-secondary">Muat Ulang</button>
+          <button type="button" id="btn-export-csv" class="btn btn-secondary">Ekspor CSV</button>
+          <button type="button" id="btn-print" class="btn btn-secondary">Cetak</button>
+        </div>
+      </div>
+
+      <div class="filter-grid no-print">
+        <div class="field">
+          <label for="filter-query">Cari (Materi, Guru, Kelas, Keterangan)</label>
+          <input type="search" id="filter-query" placeholder="Ketik kata kunci...">
+        </div>
+        <div class="field">
+          <label for="filter-kelas">Filter Kelas</label>
+          <select id="filter-kelas">
+            <option value="">Semua Kelas</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-guru">Filter Guru</label>
+          <select id="filter-guru">
+            <option value="">Semua Guru</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-date-from">Dari Tanggal</label>
+          <input type="date" id="filter-date-from">
+        </div>
+        <div class="field">
+          <label for="filter-date-to">Sampai Tanggal</label>
+          <input type="date" id="filter-date-to">
+        </div>
+        <div class="field field-end">
+          <button type="button" id="btn-reset-filter" class="btn btn-ghost">Reset Filter</button>
+        </div>
+      </div>
+
+      <div class="list-meta">
+        <span id="result-count" class="muted">Memuat data...</span>
+        <span id="loading-indicator" class="loading-text" hidden>Mengambil data dari Spreadsheet...</span>
+      </div>
+
+      <div class="table-wrap desktop-only">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tanggal &amp; Hari</th>
+              <th>Kelas</th>
+              <th>Nama Guru</th>
+              <th>Materi</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="journal-tbody">
+            <tr>
+              <td colspan="5" class="empty-cell">Memuat data jurnal...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="journal-cards" class="cards-list mobile-only"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    <p>Jurnal Belajar Kelas &bull; Terintegrasi Google Spreadsheet &amp; Google Apps Script</p>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Halaman Admin — Jurnal Belajar Kelas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="admin">
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">JB</div>
+        <div>
+          <h1 class="brand-title">Panel Admin Jurnal</h1>
+          <p class="brand-subtitle">Input, Edit &amp; Kelola Data Jurnal Belajar Kelas</p>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Navigasi admin">
+        <span id="connection-badge" class="status-pill status-demo">Mode Demo Lokal</span>
+        <a href="index.html" class="nav-link">Halaman Publik</a>
+        <a href="admin.html" class="nav-link active" aria-current="page">Halaman Admin</a>
+        <button type="button" id="btn-toggle-settings" class="btn btn-secondary btn-sm">Koneksi GS</button>
+        <button type="button" id="btn-logout" class="btn btn-ghost btn-sm" hidden>Keluar</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div id="demo-banner" class="alert-banner" hidden>
+      <div>
+        <strong>Mode Demo Lokal aktif:</strong> Klik tombol <strong>Koneksi GS</strong> di kanan atas untuk menempelkan URL Google Apps Script Anda agar data tersimpan langsung ke <strong>Google Spreadsheet</strong>.
+      </div>
+    </div>
+
+    <section id="gs-settings-panel" class="panel settings-panel" hidden>
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Pengaturan Koneksi Google Apps Script</h2>
+          <p class="panel-desc">Tempel URL Web App hasil deploy <code>gas/Code.gs</code>. Kosongkan untuk menggunakan Mode Demo Lokal.</p>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="field field-grow">
+          <label for="gs-url-input">URL Web App Google Apps Script</label>
+          <input type="url" id="gs-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
+        </div>
+        <div class="settings-actions">
+          <button type="button" id="btn-save-gs-url" class="btn btn-primary">Simpan URL</button>
+          <button type="button" id="btn-reset-gs-url" class="btn btn-secondary">Mode Demo</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="admin-login-panel" class="panel auth-panel">
+      <h2 class="panel-title">Masuk Halaman Admin</h2>
+      <p class="panel-desc">Masukkan PIN Admin untuk menginput, mengubah, atau menghapus data jurnal belajar kelas.</p>
+      <form id="login-form" class="auth-form">
+        <div class="field">
+          <label for="admin-pin-input">PIN Admin</label>
+          <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin (default: admin123)" required autocomplete="current-password">
+        </div>
+        <p id="login-error" class="error-text" hidden></p>
+        <button type="submit" class="btn btn-primary btn-full">Masuk ke Panel Admin</button>
+      </form>
+    </section>
+
+    <div id="admin-workspace" class="admin-grid" hidden>
+      <section class="panel form-panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="form-title" class="panel-title">Input Jurnal Belajar Baru</h2>
+            <p class="panel-desc">Semua entri akan langsung dikirim melalui Google Apps Script ke Spreadsheet.</p>
+          </div>
+        </div>
+
+        <form id="journal-form" class="journal-form">
+          <input type="hidden" id="entry-id">
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="input-kelas">Kelas <span class="req">*</span></label>
+              <input type="text" id="input-kelas" list="kelas-suggestions" placeholder="Contoh: X IPA 1" required>
+              <datalist id="kelas-suggestions"></datalist>
+            </div>
+
+            <div class="field">
+              <label for="input-guru">Nama Guru <span class="req">*</span></label>
+              <input type="text" id="input-guru" placeholder="Contoh: Budi Santoso, S.Pd." required>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="input-tanggal">Tanggal <span class="req">*</span></label>
+              <input type="date" id="input-tanggal" required>
+            </div>
+
+            <div class="field">
+              <label for="input-hari">Hari <span class="req">*</span></label>
+              <select id="input-hari" required>
+                <option value="Senin">Senin</option>
+                <option value="Selasa">Selasa</option>
+                <option value="Rabu">Rabu</option>
+                <option value="Kamis">Kamis</option>
+                <option value="Jumat">Jumat</option>
+                <option value="Sabtu">Sabtu</option>
+                <option value="Minggu">Minggu</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="input-materi">Materi Pembelajaran <span class="req">*</span></label>
+            <input type="text" id="input-materi" placeholder="Contoh: Hukum Newton &amp; Penerapannya" required>
+          </div>
+
+          <div class="field">
+            <label for="input-keterangan">Keterangan</label>
+            <textarea id="input-keterangan" rows="3" placeholder="Catatan tambahan: kehadiran siswa, tugas rumah, kendala, atau hasil evaluasi..."></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-submit-entry" class="btn btn-primary">Simpan ke Spreadsheet</button>
+            <button type="button" id="btn-cancel-edit" class="btn btn-secondary" hidden>Batal Edit</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel list-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Riwayat Jurnal Tersimpan</h2>
+            <p id="admin-entry-count" class="panel-desc">0 entri tersimpan</p>
+          </div>
+          <div class="field compact-search">
+            <input type="search" id="admin-search" placeholder="Cari entri...">
+          </div>
+        </div>
+
+        <div class="table-wrap desktop-only">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tanggal &amp; Hari</th>
+                <th>Kelas</th>
+                <th>Nama Guru</th>
+                <th>Materi</th>
+                <th>Keterangan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="admin-journal-tbody">
+              <tr>
+                <td colspan="6" class="empty-cell">Memuat data...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="admin-journal-cards" class="cards-list mobile-only"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
