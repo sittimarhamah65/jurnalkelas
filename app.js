@@ -27,14 +27,13 @@
   ];
 
   const STORAGE_KEYS = {
-    DEMO_ENTRIES: 'jurnalkelas_demo_entries_v1',
+    DEMO_ENTRIES: 'jurnalkelas_demo_entries_v2',
+    DEMO_USERS: 'jurnalkelas_demo_users_v1',
+    DEMO_BANNER: 'jurnalkelas_demo_banner_v1',
     CUSTOM_GS_URL: 'jurnalkelas_custom_gs_url',
-    ADMIN_PIN_SESSION: 'jurnalkelas_admin_pin_session'
+    AUTH_SESSION: 'jurnalkelas_auth_session_v1'
   };
 
-  /**
-   * Mengembalikan tanggal hari ini dalam format YYYY-MM-DD (waktu lokal).
-   */
   function getTodayISO(now) {
     const d = now instanceof Date ? now : new Date();
     const y = d.getFullYear();
@@ -43,9 +42,6 @@
     return `${y}-${m}-${day}`;
   }
 
-  /**
-   * Menghitung nama hari dalam bahasa Indonesia dari string tanggal YYYY-MM-DD.
-   */
   function getIndonesianDayName(dateStr) {
     if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim())) {
       return '';
@@ -56,9 +52,6 @@
     return DAYS_ID[localDate.getDay()] || '';
   }
 
-  /**
-   * Memformat YYYY-MM-DD menjadi "10 Desember 2026".
-   */
   function formatIndonesianDate(dateStr) {
     if (!dateStr) return '-';
     const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -71,9 +64,6 @@
     return `${day} ${monthName} ${year}`;
   }
 
-  /**
-   * Sanitasi teks untuk mencegah XSS saat merender HTML.
-   */
   function escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;')
@@ -84,8 +74,48 @@
   }
 
   /**
-   * Validasi input jurnal kelas sebelum dikirim ke Apps Script.
+   * Mengonversi link sharing Google Drive menjadi URL gambar langsung (lebar 1920px).
+   * Mendukung format:
+   * - https://drive.google.com/file/d/FILE_ID/view?usp=sharing
+   * - https://drive.google.com/open?id=FILE_ID
+   * - https://drive.google.com/uc?id=FILE_ID&export=view
+   * - https://drive.google.com/thumbnail?id=FILE_ID&sz=w1920
    */
+  function normalizeGoogleDriveImageUrl(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) {
+      return { primaryUrl: '', fallbackUrl: '', fileId: '', isDrive: false };
+    }
+
+    if (/drive\.google\.com/i.test(clean)) {
+      let fileId = '';
+      const pathMatch = clean.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (pathMatch && pathMatch[1]) {
+        fileId = pathMatch[1];
+      } else {
+        const idMatch = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        if (idMatch && idMatch[1]) {
+          fileId = idMatch[1];
+        }
+      }
+
+      if (fileId) {
+        return {
+          primaryUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1920',
+          fallbackUrl: 'https://lh3.googleusercontent.com/d/' + fileId + '=w1920',
+          fileId: fileId,
+          isDrive: true
+        };
+      }
+    }
+
+    if (/^https?:\/\//i.test(clean)) {
+      return { primaryUrl: clean, fallbackUrl: '', fileId: '', isDrive: false };
+    }
+
+    return { primaryUrl: '', fallbackUrl: '', fileId: '', isDrive: false };
+  }
+
   function validateJournalInput(raw) {
     const data = {
       id: raw && raw.id ? String(raw.id).trim() : '',
@@ -113,9 +143,6 @@
     };
   }
 
-  /**
-   * Filter daftar entri jurnal berdasarkan kata kunci, kelas, guru, dan rentang tanggal.
-   */
   function filterEntries(entries, filters) {
     const list = Array.isArray(entries) ? entries : [];
     const f = filters || {};
@@ -138,7 +165,8 @@
           item.materi,
           item.hari,
           item.tanggal,
-          item.keterangan
+          item.keterangan,
+          item.filledBy
         ]
           .join(' ')
           .toLowerCase();
@@ -149,9 +177,6 @@
     });
   }
 
-  /**
-   * Menghitung statistik ringkas dari daftar entri jurnal.
-   */
   function computeStats(entries, todayIso) {
     const list = Array.isArray(entries) ? entries : [];
     const today = todayIso || getTodayISO();
@@ -173,11 +198,8 @@
     };
   }
 
-  /**
-   * Mengonversi array entri jurnal ke format CSV aman (RFC 4180 + anti formula injection).
-   */
   function entriesToCsv(entries) {
-    const headers = ['Tanggal', 'Hari', 'Kelas', 'Nama Guru', 'Materi', 'Keterangan'];
+    const headers = ['Tanggal', 'Hari', 'Kelas', 'Nama Guru', 'Materi', 'Keterangan', 'Pengisi'];
     const safeCell = function (val) {
       let str = String(val == null ? '' : val);
       if (/^[=+\-@\t\r]/.test(str)) {
@@ -194,16 +216,14 @@
         item.kelas || '',
         item.namaGuru || '',
         item.materi || '',
-        item.keterangan || ''
+        item.keterangan || '',
+        item.filledBy || 'Tamu (Tanpa Login)'
       ].map(safeCell).join(','));
     });
 
     return '\uFEFF' + rows.join('\r\n');
   }
 
-  /**
-   * Mengurutkan entri dari tanggal terbaru.
-   */
   function sortEntriesDesc(entries) {
     return entries.slice().sort(function (a, b) {
       if ((a.tanggal || '') !== (b.tanggal || '')) {
@@ -213,7 +233,7 @@
     });
   }
 
-  // --- Data & API Client (Google Apps Script + Demo LocalStorage Fallback) ---
+  // --- Config & Storage ---
 
   function getConfig() {
     return (root.JURNAL_CONFIG) || {};
@@ -243,10 +263,7 @@
     }
   }
 
-  function isAppsScriptConnected() {
-    const url = getActiveScriptUrl();
-    return Boolean(url && /^https:\/\/script\.google\.com\//i.test(url));
-  }
+  // --- Demo Data Helpers ---
 
   function getInitialDemoEntries() {
     const today = getTodayISO();
@@ -260,6 +277,7 @@
         namaGuru: 'Budi Santoso, S.Pd.',
         materi: 'Persamaan Kuadrat dan Diskriminan',
         keterangan: 'Siswa aktif mengerjakan 5 soal latihan di papan tulis.',
+        filledBy: 'guru',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       },
@@ -271,8 +289,31 @@
         namaGuru: 'Siti Aminah, M.Pd.',
         materi: 'Teks Eksplanasi Fenomena Sosial',
         keterangan: 'Tugas kelompok membuat kerangka karangan dikumpulkan minggu depan.',
+        filledBy: 'admin',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
+      }
+    ];
+  }
+
+  function getInitialDemoUsers() {
+    const nowIso = new Date().toISOString();
+    return [
+      {
+        username: 'guru',
+        nama: 'Guru Utama',
+        password: String(getConfig().DEMO_GURU_PASS || 'guru123'),
+        role: 'guru',
+        createdBy: 'system',
+        createdAt: nowIso
+      },
+      {
+        username: 'admin',
+        nama: 'Admin Input',
+        password: String(getConfig().DEMO_ADMIN_PASS || getConfig().DEMO_ADMIN_PIN || 'admin123'),
+        role: 'admin',
+        createdBy: 'system',
+        createdAt: nowIso
       }
     ];
   }
@@ -298,6 +339,72 @@
     localStorage.setItem(STORAGE_KEYS.DEMO_ENTRIES, JSON.stringify(sortEntriesDesc(entries)));
   }
 
+  function readDemoUsers() {
+    if (typeof localStorage === 'undefined') return getInitialDemoUsers();
+    const raw = localStorage.getItem(STORAGE_KEYS.DEMO_USERS);
+    if (!raw) {
+      const seeded = getInitialDemoUsers();
+      localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(seeded));
+      return seeded;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : getInitialDemoUsers();
+    } catch (_) {
+      return getInitialDemoUsers();
+    }
+  }
+
+  function writeDemoUsers(users) {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(STORAGE_KEYS.DEMO_USERS, JSON.stringify(users));
+  }
+
+  function readDemoBanner() {
+    if (typeof localStorage === 'undefined') return { url: '', title: '' };
+    const raw = localStorage.getItem(STORAGE_KEYS.DEMO_BANNER);
+    if (!raw) return { url: '', title: '' };
+    try {
+      const parsed = JSON.parse(raw);
+      return {
+        url: String((parsed && parsed.url) || '').trim(),
+        title: String((parsed && parsed.title) || '').trim()
+      };
+    } catch (_) {
+      return { url: '', title: '' };
+    }
+  }
+
+  function writeDemoBanner(banner) {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(STORAGE_KEYS.DEMO_BANNER, JSON.stringify({
+      url: String((banner && banner.url) || '').trim(),
+      title: String((banner && banner.title) || '').trim()
+    }));
+  }
+
+  function authenticateDemoUser(auth) {
+    if (!auth || !auth.username || !auth.password) {
+      throw new Error('Username dan password wajib diisi.');
+    }
+    const uname = String(auth.username).trim().toLowerCase();
+    const pass = String(auth.password);
+    const users = readDemoUsers();
+    const found = users.find(function (u) {
+      return u.username.toLowerCase() === uname && u.password === pass;
+    });
+    if (!found) {
+      throw new Error('Username atau password salah.');
+    }
+    return {
+      username: found.username,
+      nama: found.nama,
+      role: found.role
+    };
+  }
+
+  // --- Network Calls (Google Apps Script) ---
+
   async function requestGasGet(params) {
     const baseUrl = getActiveScriptUrl();
     const url = new URL(baseUrl);
@@ -321,7 +428,6 @@
 
   async function requestGasPost(payload) {
     const baseUrl = getActiveScriptUrl();
-    // Menggunakan text/plain agar browser tidak mengirim preflight OPTIONS ke Google Apps Script
     const response = await fetch(baseUrl, {
       method: 'POST',
       redirect: 'follow',
@@ -340,53 +446,247 @@
     return json;
   }
 
+  // --- API Layer ---
+
   const Api = {
     getMode: function () {
       return getActiveScriptUrl() ? 'spreadsheet' : 'demo';
     },
 
-    listEntries: async function () {
+    listWithBanner: async function () {
       if (getActiveScriptUrl()) {
         const res = await requestGasGet({ action: 'list' });
-        return sortEntriesDesc(Array.isArray(res.data) ? res.data : []);
+        return {
+          entries: sortEntriesDesc(Array.isArray(res.data) ? res.data : []),
+          banner: res.banner || { url: '', title: '' }
+        };
       }
-      return readDemoEntries();
+      return {
+        entries: readDemoEntries(),
+        banner: readDemoBanner()
+      };
     },
 
-    verifyAdminPin: async function (pin) {
-      const cleanPin = String(pin || '').trim();
-      if (!cleanPin) throw new Error('PIN Admin wajib diisi.');
+    listEntries: async function () {
+      const res = await Api.listWithBanner();
+      return res.entries;
+    },
+
+    getBanner: async function () {
+      if (getActiveScriptUrl()) {
+        const res = await requestGasGet({ action: 'banner' });
+        return res.banner || { url: '', title: '' };
+      }
+      return readDemoBanner();
+    },
+
+    login: async function (username, password) {
+      const auth = {
+        username: String(username || '').trim(),
+        password: String(password || '')
+      };
+      if (!auth.username || !auth.password) {
+        throw new Error('Username dan password wajib diisi.');
+      }
 
       if (getActiveScriptUrl()) {
-        await requestGasPost({ action: 'verify', adminPin: cleanPin });
+        const res = await requestGasPost({
+          action: 'login',
+          auth: auth
+        });
+        return res.user;
+      }
+
+      return authenticateDemoUser(auth);
+    },
+
+    changePassword: async function (auth, newPassword) {
+      const cleanNew = String(newPassword || '').trim();
+      if (cleanNew.length < 4) {
+        throw new Error('Password baru minimal 4 karakter.');
+      }
+
+      if (getActiveScriptUrl()) {
+        await requestGasPost({
+          action: 'changePassword',
+          auth: auth,
+          newPassword: cleanNew
+        });
         return true;
       }
 
-      const expected = String(getConfig().DEMO_ADMIN_PIN || 'admin123');
-      if (cleanPin !== expected) {
-        throw new Error('PIN Admin yang dimasukkan salah.');
-      }
+      const verified = authenticateDemoUser(auth);
+      const users = readDemoUsers();
+      const idx = users.findIndex(function (u) {
+        return u.username.toLowerCase() === verified.username.toLowerCase();
+      });
+      if (idx === -1) throw new Error('User tidak ditemukan.');
+      users[idx].password = cleanNew;
+      writeDemoUsers(users);
       return true;
     },
 
-    createEntry: async function (entryData) {
+    listUsers: async function (auth) {
+      if (getActiveScriptUrl()) {
+        const res = await requestGasPost({
+          action: 'listUsers',
+          auth: auth
+        });
+        return Array.isArray(res.users) ? res.users : [];
+      }
+
+      const user = authenticateDemoUser(auth);
+      if (user.role !== 'guru') {
+        throw new Error('Akses ditolak. Hanya role guru yang dapat melihat daftar user.');
+      }
+      return readDemoUsers().map(function (u) {
+        return {
+          username: u.username,
+          nama: u.nama,
+          role: u.role,
+          createdBy: u.createdBy || '',
+          createdAt: u.createdAt || ''
+        };
+      });
+    },
+
+    addUser: async function (userData, auth) {
+      const newUsername = String((userData && userData.username) || '').trim().toLowerCase();
+      const newNama = String((userData && userData.nama) || '').trim();
+      const newPassword = String((userData && userData.password) || '').trim();
+      const newRole = String((userData && userData.role) || 'admin').trim().toLowerCase();
+
+      if (!newUsername || !/^[a-z0-9_.-]{3,30}$/.test(newUsername)) {
+        throw new Error('Username wajib 3-30 karakter (huruf kecil, angka, titik, garis bawah, atau strip).');
+      }
+      if (!newNama) throw new Error('Nama lengkap wajib diisi.');
+      if (newPassword.length < 4) throw new Error('Password minimal 4 karakter.');
+      if (newRole !== 'admin' && newRole !== 'guru') {
+        throw new Error('Role harus "admin" atau "guru".');
+      }
+
+      if (getActiveScriptUrl()) {
+        const res = await requestGasPost({
+          action: 'addUser',
+          auth: auth,
+          data: {
+            username: newUsername,
+            nama: newNama,
+            password: newPassword,
+            role: newRole
+          }
+        });
+        return res.user;
+      }
+
+      const actor = authenticateDemoUser(auth);
+      if (actor.role !== 'guru') {
+        throw new Error('Akses ditolak. Hanya role guru yang dapat menambah user baru.');
+      }
+      const users = readDemoUsers();
+      if (users.some(function (u) { return u.username.toLowerCase() === newUsername; })) {
+        throw new Error('Username "' + newUsername + '" sudah digunakan.');
+      }
+
+      const created = {
+        username: newUsername,
+        nama: newNama,
+        password: newPassword,
+        role: newRole,
+        createdBy: actor.username,
+        createdAt: new Date().toISOString()
+      };
+      users.push(created);
+      writeDemoUsers(users);
+      return {
+        username: created.username,
+        nama: created.nama,
+        role: created.role,
+        createdBy: created.createdBy,
+        createdAt: created.createdAt
+      };
+    },
+
+    deleteUser: async function (targetUsername, auth) {
+      const target = String(targetUsername || '').trim().toLowerCase();
+      if (!target) throw new Error('Username wajib diisi.');
+
+      if (getActiveScriptUrl()) {
+        await requestGasPost({
+          action: 'deleteUser',
+          auth: auth,
+          username: target
+        });
+        return true;
+      }
+
+      const actor = authenticateDemoUser(auth);
+      if (actor.role !== 'guru') {
+        throw new Error('Akses ditolak. Hanya role guru yang dapat menghapus user.');
+      }
+      if (actor.username.toLowerCase() === target) {
+        throw new Error('Tidak dapat menghapus akun yang sedang digunakan.');
+      }
+      const users = readDemoUsers();
+      const filtered = users.filter(function (u) { return u.username.toLowerCase() !== target; });
+      if (filtered.length === users.length) throw new Error('User tidak ditemukan.');
+      writeDemoUsers(filtered);
+      return true;
+    },
+
+    saveBanner: async function (bannerData, auth) {
+      const url = String((bannerData && bannerData.url) || '').trim();
+      const title = String((bannerData && bannerData.title) || '').trim();
+      if (url && !/^https?:\/\//i.test(url)) {
+        throw new Error('Link banner harus berupa URL http/https yang valid.');
+      }
+
+      if (getActiveScriptUrl()) {
+        const res = await requestGasPost({
+          action: 'saveBanner',
+          auth: auth,
+          data: { url: url, title: title }
+        });
+        return res.banner;
+      }
+
+      const actor = authenticateDemoUser(auth);
+      if (actor.role !== 'guru') {
+        throw new Error('Akses ditolak. Hanya role guru yang dapat mengganti banner.');
+      }
+      writeDemoBanner({ url: url, title: title });
+      return { url: url, title: title };
+    },
+
+    createEntry: async function (entryData, auth) {
       const check = validateJournalInput(entryData);
       if (!check.valid) {
         throw new Error(check.errors.join(' '));
       }
 
       if (getActiveScriptUrl()) {
-        const res = await requestGasPost({
+        const payload = {
           action: 'create',
           data: check.data
-        });
+        };
+        if (auth && auth.username && auth.password) {
+          payload.auth = auth;
+        }
+        const res = await requestGasPost(payload);
         return res.data;
+      }
+
+      let filledBy = 'Tamu (Tanpa Login)';
+      if (auth && auth.username && auth.password) {
+        const verified = authenticateDemoUser(auth);
+        filledBy = verified.username;
       }
 
       const list = readDemoEntries();
       const nowIso = new Date().toISOString();
       const newEntry = Object.assign({}, check.data, {
         id: 'DEMO-' + Math.random().toString(36).slice(2, 8).toUpperCase(),
+        filledBy: filledBy,
         createdAt: nowIso,
         updatedAt: nowIso
       });
@@ -395,7 +695,7 @@
       return newEntry;
     },
 
-    updateEntry: async function (entryData, adminPin) {
+    updateEntry: async function (entryData, auth) {
       const check = validateJournalInput(entryData);
       if (!check.valid) {
         throw new Error(check.errors.join(' '));
@@ -407,13 +707,16 @@
       if (getActiveScriptUrl()) {
         const res = await requestGasPost({
           action: 'update',
-          adminPin: adminPin,
+          auth: auth,
           data: check.data
         });
         return res.data;
       }
 
-      await Api.verifyAdminPin(adminPin);
+      const actor = authenticateDemoUser(auth);
+      if (actor.role !== 'guru') {
+        throw new Error('Akses ditolak. Hanya role guru yang dapat mengedit data jurnal.');
+      }
       const list = readDemoEntries();
       const idx = list.findIndex(function (item) { return item.id === check.data.id; });
       if (idx === -1) throw new Error('Data jurnal tidak ditemukan.');
@@ -425,26 +728,62 @@
       return updated;
     },
 
-    deleteEntry: async function (id, adminPin) {
+    deleteEntry: async function (id, auth) {
       const cleanId = String(id || '').trim();
       if (!cleanId) throw new Error('ID jurnal tidak valid.');
 
       if (getActiveScriptUrl()) {
         await requestGasPost({
           action: 'delete',
-          adminPin: adminPin,
+          auth: auth,
           id: cleanId
         });
         return true;
       }
 
-      await Api.verifyAdminPin(adminPin);
+      const actor = authenticateDemoUser(auth);
+      if (actor.role !== 'guru') {
+        throw new Error('Akses ditolak. Hanya role guru yang dapat menghapus data jurnal.');
+      }
       const list = readDemoEntries();
       const filtered = list.filter(function (item) { return item.id !== cleanId; });
       writeDemoEntries(filtered);
       return true;
     }
   };
+
+  // --- Session Helpers ---
+
+  function readAuthSession() {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(STORAGE_KEYS.AUTH_SESSION);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.username && parsed.password && parsed.role) {
+        return parsed;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeAuthSession(session) {
+    if (typeof sessionStorage === 'undefined') return;
+    if (!session) {
+      sessionStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+    } else {
+      sessionStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
+    }
+  }
+
+  function performLogoutRedirect(targetPage) {
+    writeAuthSession(null);
+    if (typeof window !== 'undefined' && window.location) {
+      window.location.href = targetPage || 'index.html';
+    }
+  }
 
   // --- UI Helpers ---
 
@@ -508,6 +847,43 @@
     }
   }
 
+  function renderBannerPreview(imgEl, placeholderEl, captionEl, bannerData) {
+    const rawUrl = bannerData && bannerData.url ? bannerData.url : '';
+    const title = bannerData && bannerData.title ? bannerData.title : '';
+    const norm = normalizeGoogleDriveImageUrl(rawUrl);
+
+    if (captionEl) {
+      captionEl.textContent = title || '';
+      captionEl.hidden = !title;
+    }
+
+    if (!imgEl || !placeholderEl) return;
+
+    if (!norm.primaryUrl) {
+      imgEl.hidden = true;
+      imgEl.removeAttribute('src');
+      placeholderEl.hidden = false;
+      return;
+    }
+
+    imgEl.dataset.fallbackUsed = '';
+    imgEl.onerror = function () {
+      if (norm.fallbackUrl && !imgEl.dataset.fallbackUsed) {
+        imgEl.dataset.fallbackUsed = '1';
+        imgEl.src = norm.fallbackUrl;
+        return;
+      }
+      imgEl.hidden = true;
+      placeholderEl.hidden = false;
+    };
+    imgEl.onload = function () {
+      imgEl.hidden = false;
+      placeholderEl.hidden = true;
+    };
+    imgEl.alt = title || 'Banner Jurnal Belajar Kelas (1920 x 1080 px)';
+    imgEl.src = norm.primaryUrl;
+  }
+
   function renderJournalRows(tbodyEl, cardsEl, entries, options) {
     const opts = options || {};
     const isAdmin = Boolean(opts.isAdmin);
@@ -516,11 +892,17 @@
     if (tbodyEl) {
       if (list.length === 0) {
         tbodyEl.innerHTML =
-          '<tr><td colspan="' + (isAdmin ? 6 : 5) + '" class="empty-cell">' +
+          '<tr><td colspan="' + (isAdmin ? 7 : 6) + '" class="empty-cell">' +
           'Belum ada data jurnal belajar yang sesuai filter.' +
           '</td></tr>';
       } else {
         tbodyEl.innerHTML = list.map(function (item) {
+          const filledBy = item.filledBy || 'Tamu (Tanpa Login)';
+          const isGuest = filledBy.indexOf('Tamu') === 0;
+          const userBadge = isGuest
+            ? '<span class="badge-user badge-user-guest">' + escapeHtml(filledBy) + '</span>'
+            : '<span class="badge-user">@' + escapeHtml(filledBy) + '</span>';
+
           const actionsHtml = isAdmin
             ? '<td class="col-actions">' +
               '<button type="button" class="btn-icon btn-edit" data-action="edit" data-id="' + escapeHtml(item.id) + '" title="Edit entri">Edit</button>' +
@@ -538,6 +920,7 @@
             '<td class="col-teacher">' + escapeHtml(item.namaGuru) + '</td>' +
             '<td class="col-materi">' + escapeHtml(item.materi) + '</td>' +
             '<td class="col-notes">' + (item.keterangan ? escapeHtml(item.keterangan) : '<span class="muted">-</span>') + '</td>' +
+            '<td>' + userBadge + '</td>' +
             actionsHtml +
             '</tr>'
           );
@@ -550,6 +933,7 @@
         cardsEl.innerHTML = '<div class="empty-card">Belum ada data jurnal belajar yang sesuai filter.</div>';
       } else {
         cardsEl.innerHTML = list.map(function (item) {
+          const filledBy = item.filledBy || 'Tamu (Tanpa Login)';
           const actionsHtml = isAdmin
             ? '<div class="card-actions">' +
               '<button type="button" class="btn-sm btn-secondary" data-action="edit" data-id="' + escapeHtml(item.id) + '">Edit</button>' +
@@ -566,6 +950,7 @@
               '<h3 class="card-materi">' + escapeHtml(item.materi) + '</h3>' +
               '<p class="card-teacher"><strong>Guru:</strong> ' + escapeHtml(item.namaGuru) + '</p>' +
               '<p class="card-notes"><strong>Keterangan:</strong> ' + (item.keterangan ? escapeHtml(item.keterangan) : '-') + '</p>' +
+              '<p class="card-filler"><strong>Pengisi:</strong> ' + escapeHtml(filledBy) + '</p>' +
               actionsHtml +
             '</article>'
           );
@@ -586,6 +971,31 @@
     const badgeEl = document.getElementById('connection-badge');
     const bannerEl = document.getElementById('demo-banner');
     updateModeBadge(badgeEl, bannerEl);
+
+    // Info sesi aktif di header publik jika sedang login
+    const session = readAuthSession();
+    const publicUserChip = document.getElementById('public-user-chip');
+    const publicLogoutBtn = document.getElementById('btn-public-logout');
+    const navBannerLink = document.getElementById('nav-change-banner');
+    if (session) {
+      if (publicUserChip) {
+        publicUserChip.textContent = '@' + session.username + ' (' + session.role + ')';
+        publicUserChip.hidden = false;
+      }
+      if (publicLogoutBtn) {
+        publicLogoutBtn.hidden = false;
+        publicLogoutBtn.addEventListener('click', function () {
+          performLogoutRedirect('index.html');
+        });
+      }
+      if (navBannerLink && session.role === 'guru') {
+        navBannerLink.hidden = false;
+      }
+    }
+
+    const frontBannerImg = document.getElementById('front-banner-img');
+    const frontBannerPlaceholder = document.getElementById('front-banner-placeholder');
+    const frontBannerCaption = document.getElementById('front-banner-caption');
 
     const searchInput = document.getElementById('filter-query');
     const kelasSelect = document.getElementById('filter-kelas');
@@ -635,7 +1045,10 @@
     async function loadData() {
       if (loadingEl) loadingEl.hidden = false;
       try {
-        allEntries = await Api.listEntries();
+        const res = await Api.listWithBanner();
+        allEntries = res.entries;
+        renderBannerPreview(frontBannerImg, frontBannerPlaceholder, frontBannerCaption, res.banner);
+
         const kelasList = Array.from(new Set(allEntries.map(function (e) { return e.kelas; }).filter(Boolean))).sort();
         const guruList = Array.from(new Set(allEntries.map(function (e) { return e.namaGuru; }).filter(Boolean))).sort();
         populateSelectOptions(kelasSelect, kelasList, 'Semua Kelas');
@@ -709,13 +1122,44 @@
     updateModeBadge(badgeEl, bannerEl);
 
     const loginPanel = document.getElementById('admin-login-panel');
-    const managePanel = document.getElementById('admin-manage-panel');
     const loginForm = document.getElementById('login-form');
-    const pinInput = document.getElementById('admin-pin-input');
-    const togglePinBtn = document.getElementById('btn-toggle-pin');
+    const loginUsernameInput = document.getElementById('login-username-input');
+    const loginPasswordInput = document.getElementById('login-password-input');
+    const togglePassBtn = document.getElementById('btn-toggle-pin');
     const loginErrorEl = document.getElementById('login-error');
+
     const logoutBtn = document.getElementById('btn-logout');
+    const sessionUserBadge = document.getElementById('session-user-badge');
+    const inputFillerBadge = document.getElementById('input-filler-badge');
     const saveSuccessBox = document.getElementById('save-success-box');
+
+    // Role panels
+    const accountPanel = document.getElementById('account-panel');
+    const adminOnlyNotice = document.getElementById('admin-only-notice');
+    const guruWorkspace = document.getElementById('guru-workspace');
+
+    // Rubah Password
+    const changePasswordForm = document.getElementById('change-password-form');
+    const oldPasswordInput = document.getElementById('old-password-input');
+    const newPasswordInput = document.getElementById('new-password-input');
+    const confirmPasswordInput = document.getElementById('confirm-password-input');
+
+    // Kelola User (Khusus Role Guru)
+    const addUserForm = document.getElementById('add-user-form');
+    const newUserUsername = document.getElementById('new-user-username');
+    const newUserName = document.getElementById('new-user-name');
+    const newUserPassword = document.getElementById('new-user-password');
+    const newUserRole = document.getElementById('new-user-role');
+    const usersTbody = document.getElementById('users-tbody');
+
+    // Ganti Banner (Khusus Role Guru)
+    const bannerForm = document.getElementById('banner-form');
+    const bannerUrlInput = document.getElementById('banner-url-input');
+    const bannerTitleInput = document.getElementById('banner-title-input');
+    const resetBannerBtn = document.getElementById('btn-reset-banner');
+    const previewBannerImg = document.getElementById('preview-banner-img');
+    const previewBannerPlaceholder = document.getElementById('preview-banner-placeholder');
+    const previewBannerCaption = document.getElementById('preview-banner-caption');
 
     // Settings URL GS
     const gsUrlInput = document.getElementById('gs-url-input');
@@ -748,9 +1192,8 @@
     const countEl = document.getElementById('admin-entry-count');
 
     let allEntries = [];
-    let activePin = sessionStorage.getItem(STORAGE_KEYS.ADMIN_PIN_SESSION) || '';
+    let activeSession = readAuthSession();
 
-    // Isi datalist kelas
     if (classDatalist && Array.isArray(cfg.CLASS_SUGGESTIONS)) {
       classDatalist.innerHTML = cfg.CLASS_SUGGESTIONS.map(function (c) {
         return '<option value="' + escapeHtml(c) + '"></option>';
@@ -781,7 +1224,7 @@
       if (journalForm) journalForm.reset();
       if (editIdInput) editIdInput.value = '';
       if (formTitleEl) formTitleEl.textContent = 'Input Jurnal Belajar Baru';
-      if (submitBtn) submitBtn.textContent = 'Simpan ke Spreadsheet';
+      if (submitBtn) submitBtn.textContent = 'Simpan Data Jurnal';
       if (cancelEditBtn) cancelEditBtn.hidden = true;
       setDefaultDateAndDay();
     }
@@ -812,35 +1255,97 @@
       }
     }
 
-    async function loadAdminData() {
+    function renderUsersList(users) {
+      if (!usersTbody) return;
+      const list = Array.isArray(users) ? users : [];
+      if (list.length === 0) {
+        usersTbody.innerHTML = '<tr><td colspan="4" class="empty-cell">Belum ada user terdaftar.</td></tr>';
+        return;
+      }
+      const currentUsername = activeSession ? activeSession.username.toLowerCase() : '';
+      usersTbody.innerHTML = list.map(function (u) {
+        const isSelf = u.username.toLowerCase() === currentUsername;
+        const roleBadge = u.role === 'guru'
+          ? '<span class="badge-role badge-role-guru">guru (Kelola &amp; Tambah User)</span>'
+          : '<span class="badge-role badge-role-admin">admin (Hanya Input)</span>';
+        const actionBtn = isSelf
+          ? '<span class="muted">Akun aktif</span>'
+          : '<button type="button" class="btn-icon btn-delete" data-user-action="delete" data-username="' + escapeHtml(u.username) + '">Hapus</button>';
+
+        return (
+          '<tr>' +
+          '<td><strong>@' + escapeHtml(u.username) + '</strong></td>' +
+          '<td>' + escapeHtml(u.nama) + '</td>' +
+          '<td>' + roleBadge + '</td>' +
+          '<td>' + actionBtn + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+
+    async function loadGuruData() {
+      if (!activeSession || activeSession.role !== 'guru') return;
+      const auth = { username: activeSession.username, password: activeSession.password };
       try {
-        allEntries = await Api.listEntries();
+        const results = await Promise.all([
+          Api.listWithBanner(),
+          Api.listUsers(auth)
+        ]);
+        allEntries = results[0].entries;
         renderAdminList();
+        renderUsersList(results[1]);
+
+        const banner = results[0].banner || { url: '', title: '' };
+        if (bannerUrlInput) bannerUrlInput.value = banner.url || '';
+        if (bannerTitleInput) bannerTitleInput.value = banner.title || '';
+        renderBannerPreview(previewBannerImg, previewBannerPlaceholder, previewBannerCaption, banner);
       } catch (err) {
-        showToast(err.message || 'Gagal mengambil data.', 'error');
+        showToast(err.message || 'Gagal memuat data pengelola.', 'error');
       }
     }
 
-    function showAdminManagement(unlocked) {
-      if (loginPanel) loginPanel.hidden = unlocked;
-      if (managePanel) managePanel.hidden = !unlocked;
-      if (logoutBtn) logoutBtn.hidden = !unlocked;
-      if (unlocked) {
-        loadAdminData();
-      } else {
-        if (editIdInput && editIdInput.value) {
-          resetJournalForm();
+    function applySessionUI(session) {
+      activeSession = session;
+      const loggedIn = Boolean(session);
+      const isGuru = Boolean(session && session.role === 'guru');
+      const isAdminRole = Boolean(session && session.role === 'admin');
+
+      if (loginPanel) loginPanel.hidden = loggedIn;
+      if (logoutBtn) logoutBtn.hidden = !loggedIn;
+      if (accountPanel) accountPanel.hidden = !loggedIn;
+      if (adminOnlyNotice) adminOnlyNotice.hidden = !isAdminRole;
+      if (guruWorkspace) guruWorkspace.hidden = !isGuru;
+
+      if (sessionUserBadge) {
+        if (loggedIn) {
+          sessionUserBadge.textContent = '@' + session.username + ' • Role: ' + session.role;
+          sessionUserBadge.hidden = false;
+        } else {
+          sessionUserBadge.hidden = true;
         }
+      }
+
+      if (inputFillerBadge) {
+        inputFillerBadge.textContent = loggedIn
+          ? 'Pengisi Tercatat: @' + session.username + ' (' + session.role + ')'
+          : 'Tanpa Login (Tamu)';
+        inputFillerBadge.className = loggedIn ? 'badge-open badge-logged' : 'badge-open';
+      }
+
+      if (isGuru) {
+        loadGuruData();
+      } else if (editIdInput && editIdInput.value) {
+        resetJournalForm();
       }
     }
 
     resetJournalForm();
 
-    if (togglePinBtn && pinInput) {
-      togglePinBtn.addEventListener('click', function () {
-        const isHidden = pinInput.type === 'password';
-        pinInput.type = isHidden ? 'text' : 'password';
-        togglePinBtn.textContent = isHidden ? 'Sembunyikan' : 'Tampilkan';
+    if (togglePassBtn && loginPasswordInput) {
+      togglePassBtn.addEventListener('click', function () {
+        const isHidden = loginPasswordInput.type === 'password';
+        loginPasswordInput.type = isHidden ? 'text' : 'password';
+        togglePassBtn.textContent = isHidden ? 'Sembunyikan' : 'Tampilkan';
       });
     }
 
@@ -860,10 +1365,9 @@
         setCustomScriptUrl(val);
         updateModeBadge(badgeEl, bannerEl);
         showToast(val ? 'URL Google Apps Script disimpan.' : 'Beralih ke Mode Demo Lokal.', 'success');
-        if (activePin) {
-          sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PIN_SESSION);
-          activePin = '';
-          showAdminManagement(false);
+        if (activeSession) {
+          writeAuthSession(null);
+          applySessionUI(null);
         }
       });
     }
@@ -881,23 +1385,26 @@
       loginForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         if (loginErrorEl) loginErrorEl.hidden = true;
-        const pin = pinInput ? pinInput.value.trim() : '';
+        const username = loginUsernameInput ? loginUsernameInput.value.trim() : '';
+        const password = loginPasswordInput ? loginPasswordInput.value : '';
         const btn = loginForm.querySelector('button[type="submit"]');
         if (btn) btn.disabled = true;
 
         try {
-          await Api.verifyAdminPin(pin);
-          activePin = pin;
-          sessionStorage.setItem(STORAGE_KEYS.ADMIN_PIN_SESSION, pin);
-          if (pinInput) pinInput.value = '';
-          showAdminManagement(true);
-          showToast('Berhasil masuk ke Dashboard Kelola Admin.', 'success');
-          if (managePanel) {
-            managePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
+          const user = await Api.login(username, password);
+          const sessionObj = {
+            username: user.username,
+            nama: user.nama,
+            role: user.role,
+            password: password
+          };
+          writeAuthSession(sessionObj);
+          if (loginPasswordInput) loginPasswordInput.value = '';
+          applySessionUI(sessionObj);
+          showToast('Selamat datang, @' + user.username + ' (' + user.role + ').', 'success');
         } catch (err) {
           if (loginErrorEl) {
-            loginErrorEl.textContent = err.message || 'PIN Admin tidak valid.';
+            loginErrorEl.textContent = err.message || 'Username atau password salah.';
             loginErrorEl.hidden = false;
           }
         } finally {
@@ -906,15 +1413,157 @@
       });
     }
 
+    // Saat tekan Keluar / Logout -> langsung keluar ke Halaman Publik (index.html)
     if (logoutBtn) {
       logoutBtn.addEventListener('click', function () {
-        activePin = '';
-        sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PIN_SESSION);
-        showAdminManagement(false);
-        showToast('Sesi Admin ditutup.', 'info');
+        performLogoutRedirect('index.html');
       });
     }
 
+    // Form Rubah Password (berlaku untuk role admin maupun guru)
+    if (changePasswordForm) {
+      changePasswordForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!activeSession) return;
+        const oldPass = oldPasswordInput ? oldPasswordInput.value : '';
+        const newPass = newPasswordInput ? newPasswordInput.value : '';
+        const confirmPass = confirmPasswordInput ? confirmPasswordInput.value : '';
+
+        if (oldPass !== activeSession.password) {
+          showToast('Password lama tidak sesuai.', 'error');
+          return;
+        }
+        if (newPass.length < 4) {
+          showToast('Password baru minimal 4 karakter.', 'error');
+          return;
+        }
+        if (newPass !== confirmPass) {
+          showToast('Konfirmasi password baru tidak sama.', 'error');
+          return;
+        }
+
+        const btn = changePasswordForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          await Api.changePassword(
+            { username: activeSession.username, password: oldPass },
+            newPass
+          );
+          activeSession.password = newPass;
+          writeAuthSession(activeSession);
+          changePasswordForm.reset();
+          showToast('Password berhasil diubah.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Gagal mengubah password.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    // Form Tambah User Baru (Khusus Role Guru)
+    if (addUserForm) {
+      addUserForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!activeSession || activeSession.role !== 'guru') return;
+        const btn = addUserForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+
+        try {
+          await Api.addUser(
+            {
+              username: newUserUsername.value,
+              nama: newUserName.value,
+              password: newUserPassword.value,
+              role: newUserRole.value
+            },
+            { username: activeSession.username, password: activeSession.password }
+          );
+          addUserForm.reset();
+          showToast('User baru berhasil ditambahkan.', 'success');
+          await loadGuruData();
+        } catch (err) {
+          showToast(err.message || 'Gagal menambah user baru.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    if (usersTbody) {
+      usersTbody.addEventListener('click', async function (e) {
+        const btn = e.target.closest('button[data-user-action="delete"]');
+        if (!btn || !activeSession) return;
+        const target = btn.getAttribute('data-username');
+        if (!window.confirm('Hapus akun @' + target + '?')) return;
+        try {
+          await Api.deleteUser(target, {
+            username: activeSession.username,
+            password: activeSession.password
+          });
+          showToast('User @' + target + ' dihapus.', 'success');
+          await loadGuruData();
+        } catch (err) {
+          showToast(err.message || 'Gagal menghapus user.', 'error');
+        }
+      });
+    }
+
+    // Live Preview & Simpan Banner 1920x1080 (Khusus Role Guru)
+    if (bannerUrlInput || bannerTitleInput) {
+      const updatePreview = function () {
+        renderBannerPreview(previewBannerImg, previewBannerPlaceholder, previewBannerCaption, {
+          url: bannerUrlInput ? bannerUrlInput.value : '',
+          title: bannerTitleInput ? bannerTitleInput.value : ''
+        });
+      };
+      if (bannerUrlInput) bannerUrlInput.addEventListener('input', updatePreview);
+      if (bannerTitleInput) bannerTitleInput.addEventListener('input', updatePreview);
+    }
+
+    if (bannerForm) {
+      bannerForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!activeSession || activeSession.role !== 'guru') return;
+        const btn = bannerForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          await Api.saveBanner(
+            {
+              url: bannerUrlInput ? bannerUrlInput.value : '',
+              title: bannerTitleInput ? bannerTitleInput.value : ''
+            },
+            { username: activeSession.username, password: activeSession.password }
+          );
+          showToast('Banner halaman depan berhasil disimpan.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Gagal menyimpan banner.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    if (resetBannerBtn) {
+      resetBannerBtn.addEventListener('click', async function () {
+        if (!activeSession || activeSession.role !== 'guru') return;
+        if (!window.confirm('Kembalikan banner halaman depan ke tampilan default?')) return;
+        try {
+          await Api.saveBanner(
+            { url: '', title: '' },
+            { username: activeSession.username, password: activeSession.password }
+          );
+          if (bannerUrlInput) bannerUrlInput.value = '';
+          if (bannerTitleInput) bannerTitleInput.value = '';
+          renderBannerPreview(previewBannerImg, previewBannerPlaceholder, previewBannerCaption, { url: '', title: '' });
+          showToast('Banner dikembalikan ke default.', 'info');
+        } catch (err) {
+          showToast(err.message || 'Gagal mereset banner.', 'error');
+        }
+      });
+    }
+
+    // Form Input / Edit Jurnal
     if (journalForm) {
       journalForm.addEventListener('submit', async function (e) {
         e.preventDefault();
@@ -929,22 +1578,26 @@
           keterangan: keteranganInput.value
         };
 
+        const auth = activeSession
+          ? { username: activeSession.username, password: activeSession.password }
+          : null;
+
         submitBtn.disabled = true;
         const originalText = submitBtn.textContent;
         submitBtn.textContent = 'Menyimpan...';
 
         try {
           if (payload.id) {
-            await Api.updateEntry(payload, activePin);
+            await Api.updateEntry(payload, auth);
             showToast('Data jurnal berhasil diperbarui.', 'success');
           } else {
-            await Api.createEntry(payload);
-            showToast('Jurnal baru berhasil disimpan.', 'success');
+            const saved = await Api.createEntry(payload, auth);
+            showToast('Jurnal baru berhasil disimpan (' + (saved.filledBy || 'Tamu') + ').', 'success');
             if (saveSuccessBox) saveSuccessBox.hidden = false;
           }
           resetJournalForm();
-          if (activePin) {
-            await loadAdminData();
+          if (activeSession && activeSession.role === 'guru') {
+            await loadGuruData();
           }
         } catch (err) {
           showToast(err.message || 'Gagal menyimpan data jurnal.', 'error');
@@ -965,7 +1618,7 @@
 
     async function handleListClick(e) {
       const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
+      if (!btn || !activeSession) return;
       const action = btn.getAttribute('data-action');
       const id = btn.getAttribute('data-id');
       const targetEntry = allEntries.find(function (item) { return item.id === id; });
@@ -976,9 +1629,12 @@
         const ok = window.confirm('Hapus jurnal kelas ' + targetEntry.kelas + ' (' + formatIndonesianDate(targetEntry.tanggal) + ')?');
         if (!ok) return;
         try {
-          await Api.deleteEntry(id, activePin);
+          await Api.deleteEntry(id, {
+            username: activeSession.username,
+            password: activeSession.password
+          });
           showToast('Entri jurnal dihapus.', 'success');
-          await loadAdminData();
+          await loadGuruData();
         } catch (err) {
           showToast(err.message || 'Gagal menghapus data.', 'error');
         }
@@ -988,23 +1644,28 @@
     if (tbodyEl) tbodyEl.addEventListener('click', handleListClick);
     if (cardsEl) cardsEl.addEventListener('click', handleListClick);
 
-    // Cek sesi PIN tersimpan saat reload
-    if (activePin) {
-      Api.verifyAdminPin(activePin)
-        .then(function () {
-          showAdminManagement(true);
+    // Cek sesi tersimpan saat halaman dibuka
+    if (activeSession) {
+      Api.login(activeSession.username, activeSession.password)
+        .then(function (verifiedUser) {
+          const refreshed = {
+            username: verifiedUser.username,
+            nama: verifiedUser.nama,
+            role: verifiedUser.role,
+            password: activeSession.password
+          };
+          writeAuthSession(refreshed);
+          applySessionUI(refreshed);
         })
         .catch(function () {
-          activePin = '';
-          sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PIN_SESSION);
-          showAdminManagement(false);
+          writeAuthSession(null);
+          applySessionUI(null);
         });
     } else {
-      showAdminManagement(false);
+      applySessionUI(null);
     }
   }
 
-  // Auto-init saat berada di browser
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
       const page = document.body.getAttribute('data-page');
@@ -1020,6 +1681,7 @@
     getIndonesianDayName: getIndonesianDayName,
     formatIndonesianDate: formatIndonesianDate,
     escapeHtml: escapeHtml,
+    normalizeGoogleDriveImageUrl: normalizeGoogleDriveImageUrl,
     validateJournalInput: validateJournalInput,
     filterEntries: filterEntries,
     computeStats: computeStats,

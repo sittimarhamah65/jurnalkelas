@@ -784,6 +784,205 @@ textarea {
   min-width: 220px;
 }
 
+/* Badges, Chips & Banners */
+.user-chip {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.badge-logged {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.badge-user {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+  white-space: nowrap;
+}
+
+.badge-user-guest {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.badge-role {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.badge-role-guru {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge-role-admin {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.info-banner {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+}
+
+.account-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.account-stack[hidden] {
+  display: none;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.form-row-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.mt-1 {
+  margin-top: 1rem;
+}
+
+.card-filler {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--primary);
+}
+
+/* Front Page Banner (1920 x 1080 px / 16:9) */
+.banner-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #0f172a;
+  box-shadow: var(--shadow);
+}
+
+.banner-frame-preview {
+  max-width: 720px;
+}
+
+.banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.banner-default {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 45%, #0f766e 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+}
+
+.banner-default-inner {
+  max-width: 660px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.banner-kicker {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #99f6e4;
+}
+
+.banner-default-title {
+  margin: 0;
+  font-size: clamp(1.4rem, 3.2vw, 2.4rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.banner-default-sub {
+  margin: 0;
+  font-size: clamp(0.86rem, 1.4vw, 1.02rem);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.banner-size-tag {
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.banner-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.75rem 1.15rem;
+  background: linear-gradient(transparent, rgba(15, 23, 42, 0.78));
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.banner-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.preview-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+#ganti-banner,
+#kelola-user,
+#rubah-password,
+#panel-kelola {
+  scroll-margin-top: 84px;
+}
+
 /* Footer */
 .site-footer {
   padding-bottom: 2rem;
@@ -833,7 +1032,9 @@ textarea {
 
 /* Responsive */
 @media (max-width: 1024px) {
-  .filter-grid {
+  .filter-grid,
+  .form-row-3,
+  .form-row-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .admin-grid {
@@ -856,7 +1057,9 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .filter-grid,
-  .form-row-2 {
+  .form-row-2,
+  .form-row-3,
+  .form-row-4 {
     grid-template-columns: 1fr;
   }
   .desktop-only {

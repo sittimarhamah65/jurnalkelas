@@ -10,6 +10,15 @@ function test(name, fn) {
   tests.push({ name: name, fn: fn });
 }
 
+function createMemoryStorage() {
+  const store = {};
+  return {
+    getItem: function (k) { return (k in store ? store[k] : null); },
+    setItem: function (k, v) { store[k] = String(v); },
+    removeItem: function (k) { delete store[k]; }
+  };
+}
+
 test('getIndonesianDayName returns accurate day names for YYYY-MM-DD', function () {
   assert.strictEqual(JurnalApp.getIndonesianDayName('2026-12-10'), 'Kamis');
   assert.strictEqual(JurnalApp.getIndonesianDayName('2026-12-14'), 'Senin');
@@ -21,6 +30,24 @@ test('formatIndonesianDate formats ISO date into Indonesian readable string', fu
   assert.strictEqual(JurnalApp.formatIndonesianDate('2026-12-10'), '10 Desember 2026');
   assert.strictEqual(JurnalApp.formatIndonesianDate('2026-01-05'), '5 Januari 2026');
   assert.strictEqual(JurnalApp.formatIndonesianDate(''), '-');
+});
+
+test('normalizeGoogleDriveImageUrl converts Google Drive links to w1920 image URLs', function () {
+  const shareUrl = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing';
+  const res1 = JurnalApp.normalizeGoogleDriveImageUrl(shareUrl);
+  assert.strictEqual(res1.isDrive, true);
+  assert.strictEqual(res1.fileId, '1AbCdEfGhIjKlMnOpQrStUvWxYz');
+  assert.strictEqual(res1.primaryUrl, 'https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOpQrStUvWxYz&sz=w1920');
+  assert.strictEqual(res1.fallbackUrl, 'https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMnOpQrStUvWxYz=w1920');
+
+  const openUrl = 'https://drive.google.com/open?id=987654321XYZ';
+  const res2 = JurnalApp.normalizeGoogleDriveImageUrl(openUrl);
+  assert.strictEqual(res2.fileId, '987654321XYZ');
+
+  const directUrl = 'https://example.com/banner.jpg';
+  const res3 = JurnalApp.normalizeGoogleDriveImageUrl(directUrl);
+  assert.strictEqual(res3.isDrive, false);
+  assert.strictEqual(res3.primaryUrl, directUrl);
 });
 
 test('validateJournalInput enforces required fields and trims input', function () {
@@ -50,7 +77,7 @@ test('validateJournalInput enforces required fields and trims input', function (
   assert.strictEqual(invalidResult.errors.length, 4);
 });
 
-test('filterEntries filters by query, kelas, guru, and date range', function () {
+test('filterEntries filters by query, kelas, guru, filledBy, and date range', function () {
   const sample = [
     {
       id: '1',
@@ -59,7 +86,8 @@ test('filterEntries filters by query, kelas, guru, and date range', function () 
       kelas: 'X IPA 1',
       namaGuru: 'Budi',
       materi: 'Fisika Dasar',
-      keterangan: 'Praktikum'
+      keterangan: 'Praktikum',
+      filledBy: 'pak_budi'
     },
     {
       id: '2',
@@ -68,13 +96,14 @@ test('filterEntries filters by query, kelas, guru, and date range', function () 
       kelas: 'XI IPS 1',
       namaGuru: 'Siti',
       materi: 'Ekonomi Mikro',
-      keterangan: 'Diskusi kelompok'
+      keterangan: 'Diskusi kelompok',
+      filledBy: 'bu_siti'
     }
   ];
 
   assert.strictEqual(JurnalApp.filterEntries(sample, { kelas: 'X IPA 1' }).length, 1);
   assert.strictEqual(JurnalApp.filterEntries(sample, { guru: 'Siti' }).length, 1);
-  assert.strictEqual(JurnalApp.filterEntries(sample, { query: 'praktikum' }).length, 1);
+  assert.strictEqual(JurnalApp.filterEntries(sample, { query: 'bu_siti' }).length, 1);
   assert.strictEqual(JurnalApp.filterEntries(sample, { dateFrom: '2026-12-09' }).length, 1);
   assert.strictEqual(JurnalApp.filterEntries(sample, { dateTo: '2026-12-08' }).length, 1);
 });
@@ -94,7 +123,7 @@ test('computeStats calculates totals and today count', function () {
   });
 });
 
-test('entriesToCsv prevents formula injection and escapes quotes', function () {
+test('entriesToCsv prevents formula injection and includes Pengisi column', function () {
   const csv = JurnalApp.entriesToCsv([
     {
       tanggal: '2026-12-10',
@@ -102,12 +131,15 @@ test('entriesToCsv prevents formula injection and escapes quotes', function () {
       kelas: 'X IPA 1',
       namaGuru: 'Budi "Pak" Guru',
       materi: '=SUM(A1:A2)',
-      keterangan: 'Catatan aman'
+      keterangan: 'Catatan aman',
+      filledBy: 'pak_budi'
     }
   ]);
 
+  assert.ok(csv.includes('"Pengisi"'));
   assert.ok(csv.includes('"Budi ""Pak"" Guru"'));
   assert.ok(csv.includes('"\'=SUM(A1:A2)"'));
+  assert.ok(csv.includes('"pak_budi"'));
 });
 
 test('escapeHtml neutralizes HTML special characters', function () {
@@ -117,79 +149,107 @@ test('escapeHtml neutralizes HTML special characters', function () {
   );
 });
 
-test('Api allows createEntry without login while update/delete require admin PIN', async function () {
-  const store = {};
-  global.localStorage = {
-    getItem: function (k) { return (k in store ? store[k] : null); },
-    setItem: function (k, v) { store[k] = String(v); },
-    removeItem: function (k) { delete store[k]; }
-  };
+test('Role permissions: guest/admin input, guru adds user/edits/deletes/sets banner, and changePassword works', async function () {
+  global.localStorage = createMemoryStorage();
   global.__ENV_LOCAL__ = { APPS_SCRIPT_URL: '' };
-  global.JURNAL_CONFIG = { APPS_SCRIPT_URL: '', DEMO_ADMIN_PIN: 'admin123' };
+  global.JURNAL_CONFIG = { APPS_SCRIPT_URL: '' };
 
-  assert.strictEqual(JurnalApp.Api.getMode(), 'demo');
+  const guruAuth = { username: 'guru', password: 'guru123' };
+  const adminAuth = { username: 'admin', password: 'admin123' };
 
-  const initial = await JurnalApp.Api.listEntries();
-  assert.ok(initial.length >= 2);
+  // Login verifikasi role
+  const loggedGuru = await JurnalApp.Api.login('guru', 'guru123');
+  assert.strictEqual(loggedGuru.role, 'guru');
+  const loggedAdmin = await JurnalApp.Api.login('admin', 'admin123');
+  assert.strictEqual(loggedAdmin.role, 'admin');
 
-  // Create tanpa adminPin harus berhasil
-  const created = await JurnalApp.Api.createEntry({
-    kelas: 'XII IPA 2',
-    namaGuru: 'Dewi Lestari',
-    materi: 'Bioteknologi Modern',
+  // Guest createEntry tanpa login -> filledBy Tamu
+  const guestEntry = await JurnalApp.Api.createEntry({
+    kelas: 'X-A',
+    namaGuru: 'Pak Andi',
+    materi: 'Aljabar',
     hari: 'Kamis',
     tanggal: '2026-12-10',
-    keterangan: 'Kuis singkat selesai'
+    keterangan: 'Tamu'
   });
+  assert.strictEqual(guestEntry.filledBy, 'Tamu (Tanpa Login)');
 
-  assert.ok(created.id.startsWith('DEMO-'));
-  const afterCreate = await JurnalApp.Api.listEntries();
-  assert.strictEqual(afterCreate.length, initial.length + 1);
-
-  // Verify PIN salah tidak membocorkan default password
-  let rejected = false;
-  let leakedDefault = false;
+  // Role admin TIDAK boleh tambah user baru
+  let adminAddBlocked = false;
   try {
-    await JurnalApp.Api.verifyAdminPin('salah');
+    await JurnalApp.Api.addUser({
+      username: 'user_ilegal',
+      nama: 'User Ilegal',
+      password: 'pass123',
+      role: 'admin'
+    }, adminAuth);
   } catch (err) {
-    rejected = /PIN Admin/.test(err.message);
-    leakedDefault = /admin123/.test(err.message);
+    adminAddBlocked = /guru/i.test(err.message);
   }
-  assert.strictEqual(rejected, true);
-  assert.strictEqual(leakedDefault, false);
+  assert.strictEqual(adminAddBlocked, true);
 
-  // Update tanpa PIN harus ditolak
-  let updateBlocked = false;
-  try {
-    await JurnalApp.Api.updateEntry({
-      id: created.id,
-      kelas: 'XII IPA 2',
-      namaGuru: 'Dewi Lestari',
-      materi: 'Perubahan tanpa izin',
-      hari: 'Kamis',
-      tanggal: '2026-12-10'
-    }, '');
-  } catch (_) {
-    updateBlocked = true;
-  }
-  assert.strictEqual(updateBlocked, true);
+  // Role guru BISA tambah user baru (misal role admin baru bernama 'piketan')
+  const addedUser = await JurnalApp.Api.addUser({
+    username: 'piketan',
+    nama: 'Petugas Piket',
+    password: 'piket123',
+    role: 'admin'
+  }, guruAuth);
+  assert.strictEqual(addedUser.username, 'piketan');
+  assert.strictEqual(addedUser.role, 'admin');
 
-  // Update & Delete dengan PIN valid berhasil
-  const updated = await JurnalApp.Api.updateEntry({
-    id: created.id,
+  // User baru 'piketan' login lalu input jurnal -> filledBy tercatat 'piketan'
+  const piketLogin = await JurnalApp.Api.login('piketan', 'piket123');
+  assert.strictEqual(piketLogin.role, 'admin');
+  const piketEntry = await JurnalApp.Api.createEntry({
     kelas: 'XII IPA 2',
     namaGuru: 'Dewi Lestari',
-    materi: 'Bioteknologi Konvensional & Modern',
+    materi: 'Bioteknologi',
     hari: 'Kamis',
     tanggal: '2026-12-10',
-    keterangan: 'Kuis + praktikum'
-  }, 'admin123');
+    keterangan: 'Hadir semua'
+  }, { username: 'piketan', password: 'piket123' });
+  assert.strictEqual(piketEntry.filledBy, 'piketan');
 
-  assert.equal(updated.materi, 'Bioteknologi Konvensional & Modern');
+  // Rubah password untuk user 'piketan'
+  await JurnalApp.Api.changePassword({ username: 'piketan', password: 'piket123' }, 'baru456');
+  const piketRelogin = await JurnalApp.Api.login('piketan', 'baru456');
+  assert.strictEqual(piketRelogin.username, 'piketan');
 
-  await JurnalApp.Api.deleteEntry(created.id, 'admin123');
-  const afterDelete = await JurnalApp.Api.listEntries();
-  assert.strictEqual(afterDelete.length, initial.length);
+  // Role admin TIDAK boleh edit atau hapus jurnal atau ganti banner
+  let adminUpdateBlocked = false;
+  try {
+    await JurnalApp.Api.updateEntry(Object.assign({}, piketEntry, { materi: 'Diubah Admin' }), adminAuth);
+  } catch (err) {
+    adminUpdateBlocked = /guru/i.test(err.message);
+  }
+  assert.strictEqual(adminUpdateBlocked, true);
+
+  let adminBannerBlocked = false;
+  try {
+    await JurnalApp.Api.saveBanner({ url: 'https://drive.google.com/file/d/XYZ/view', title: 'Test' }, adminAuth);
+  } catch (err) {
+    adminBannerBlocked = /guru/i.test(err.message);
+  }
+  assert.strictEqual(adminBannerBlocked, true);
+
+  // Role guru BISA ganti banner, edit jurnal, hapus jurnal, dan hapus user
+  const savedBanner = await JurnalApp.Api.saveBanner({
+    url: 'https://drive.google.com/file/d/XYZ123/view?usp=sharing',
+    title: 'Banner Sekolah'
+  }, guruAuth);
+  assert.strictEqual(savedBanner.title, 'Banner Sekolah');
+  const fetchedBanner = await JurnalApp.Api.getBanner();
+  assert.strictEqual(fetchedBanner.url, 'https://drive.google.com/file/d/XYZ123/view?usp=sharing');
+
+  const updatedEntry = await JurnalApp.Api.updateEntry(
+    Object.assign({}, piketEntry, { materi: 'Bioteknologi Modern' }),
+    guruAuth
+  );
+  assert.strictEqual(updatedEntry.materi, 'Bioteknologi Modern');
+
+  await JurnalApp.Api.deleteEntry(piketEntry.id, guruAuth);
+  await JurnalApp.Api.deleteUser('piketan', guruAuth);
 });
 
 test('Api.getMode detects GOOGLE_SCRIPT_BASE_URL from __ENV_LOCAL__', function () {

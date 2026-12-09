@@ -22,9 +22,12 @@
 
       <nav class="header-nav" aria-label="Navigasi utama">
         <span id="connection-badge" class="status-pill status-demo">Mode Demo Lokal</span>
+        <span id="public-user-chip" class="user-chip" hidden></span>
         <a href="index.html" class="nav-link active" aria-current="page">Halaman Publik</a>
         <a href="admin.html#input-jurnal" class="nav-link">Input Jurnal</a>
-        <a href="admin.html#login-admin" class="nav-link nav-cta">Login Admin</a>
+        <a id="nav-change-banner" href="admin.html#ganti-banner" class="nav-link" hidden>Ganti Banner</a>
+        <a href="admin.html#login-admin" class="nav-link nav-cta">Login</a>
+        <button type="button" id="btn-public-logout" class="btn btn-ghost btn-sm" hidden>Keluar</button>
       </nav>
     </div>
   </header>
@@ -32,9 +35,23 @@
   <main class="container main-content">
     <div id="demo-banner" class="alert-banner" hidden>
       <div>
-        <strong>Mode Demo Lokal aktif:</strong> Data saat ini disimpan sementara di browser. Untuk menyimpan ke <strong>Google Spreadsheet</strong>, hubungkan URL Google Apps Script melalui <a href="admin.html">Halaman Admin</a> atau file <code>config.js</code>.
+        <strong>Mode Demo Lokal aktif:</strong> Simpan URL Google Apps Script di <code>.env.local</code> atau klik <strong>Koneksi GS</strong> di <a href="admin.html">halaman input &amp; admin</a> untuk terhubung ke <strong>Google Spreadsheet</strong>.
       </div>
     </div>
+
+    <!-- Banner Halaman Depan (Rasio 16:9 / 1920 x 1080 px) -->
+    <section id="front-banner-section" class="banner-frame" aria-label="Banner halaman depan">
+      <img id="front-banner-img" class="banner-img" alt="Banner Jurnal Belajar Kelas" hidden>
+      <div id="front-banner-placeholder" class="banner-default">
+        <div class="banner-default-inner">
+          <span class="banner-kicker">Portal Informasi Pembelajaran</span>
+          <h2 class="banner-default-title">Jurnal Belajar Kelas</h2>
+          <p class="banner-default-sub">Pantau materi harian, catatan guru, dan dokumentasi pembelajaran kelas secara real-time.</p>
+          <span class="banner-size-tag">Slot Banner 1920 &times; 1080 px (Google Drive)</span>
+        </div>
+      </div>
+      <div id="front-banner-caption" class="banner-caption" hidden></div>
+    </section>
 
     <section class="stats-grid" aria-label="Ringkasan data jurnal">
       <div class="stat-card">
@@ -59,7 +76,7 @@
       <div class="panel-header">
         <div>
           <h2 class="panel-title">Daftar Jurnal Pembelajaran</h2>
-          <p class="panel-desc">Tampilan publik (hanya baca) untuk memantau materi dan catatan kelas.</p>
+          <p class="panel-desc">Tampilan publik (hanya baca) untuk memantau materi, catatan kelas, dan pengisi jurnal.</p>
         </div>
         <div class="toolbar-actions no-print">
           <button type="button" id="btn-refresh" class="btn btn-secondary">Muat Ulang</button>
@@ -70,7 +87,7 @@
 
       <div class="filter-grid no-print">
         <div class="field">
-          <label for="filter-query">Cari (Materi, Guru, Kelas, Keterangan)</label>
+          <label for="filter-query">Cari (Materi, Guru, Kelas, Pengisi)</label>
           <input type="search" id="filter-query" placeholder="Ketik kata kunci...">
         </div>
         <div class="field">
@@ -112,11 +129,12 @@
               <th>Nama Guru</th>
               <th>Materi</th>
               <th>Keterangan</th>
+              <th>Pengisi</th>
             </tr>
           </thead>
           <tbody id="journal-tbody">
             <tr>
-              <td colspan="5" class="empty-cell">Memuat data jurnal...</td>
+              <td colspan="6" class="empty-cell">Memuat data jurnal...</td>
             </tr>
           </tbody>
         </table>
