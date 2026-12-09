@@ -217,7 +217,7 @@
         item.namaGuru || '',
         item.materi || '',
         item.keterangan || '',
-        item.filledBy || 'Tamu (Tanpa Login)'
+        item.filledBy || '-'
       ].map(safeCell).join(','));
     });
 
@@ -663,24 +663,21 @@
       if (!check.valid) {
         throw new Error(check.errors.join(' '));
       }
+      if (!auth || !auth.username || !auth.password) {
+        throw new Error('Silakan login terlebih dahulu untuk menginput data jurnal.');
+      }
 
       if (getActiveScriptUrl()) {
-        const payload = {
+        const res = await requestGasPost({
           action: 'create',
+          auth: auth,
           data: check.data
-        };
-        if (auth && auth.username && auth.password) {
-          payload.auth = auth;
-        }
-        const res = await requestGasPost(payload);
+        });
         return res.data;
       }
 
-      let filledBy = 'Tamu (Tanpa Login)';
-      if (auth && auth.username && auth.password) {
-        const verified = authenticateDemoUser(auth);
-        filledBy = verified.username;
-      }
+      const verified = authenticateDemoUser(auth);
+      const filledBy = verified.username;
 
       const list = readDemoEntries();
       const nowIso = new Date().toISOString();
@@ -897,11 +894,10 @@
           '</td></tr>';
       } else {
         tbodyEl.innerHTML = list.map(function (item) {
-          const filledBy = item.filledBy || 'Tamu (Tanpa Login)';
-          const isGuest = filledBy.indexOf('Tamu') === 0;
-          const userBadge = isGuest
-            ? '<span class="badge-user badge-user-guest">' + escapeHtml(filledBy) + '</span>'
-            : '<span class="badge-user">@' + escapeHtml(filledBy) + '</span>';
+          const filledBy = String(item.filledBy || '').trim();
+          const userBadge = filledBy && filledBy !== '-'
+            ? '<span class="badge-user">@' + escapeHtml(filledBy) + '</span>'
+            : '<span class="muted">-</span>';
 
           const actionsHtml = isAdmin
             ? '<td class="col-actions">' +
@@ -933,7 +929,8 @@
         cardsEl.innerHTML = '<div class="empty-card">Belum ada data jurnal belajar yang sesuai filter.</div>';
       } else {
         cardsEl.innerHTML = list.map(function (item) {
-          const filledBy = item.filledBy || 'Tamu (Tanpa Login)';
+          const filledBy = String(item.filledBy || '').trim();
+          const filledByDisplay = filledBy && filledBy !== '-' ? '@' + filledBy : '-';
           const actionsHtml = isAdmin
             ? '<div class="card-actions">' +
               '<button type="button" class="btn-sm btn-secondary" data-action="edit" data-id="' + escapeHtml(item.id) + '">Edit</button>' +
@@ -950,7 +947,7 @@
               '<h3 class="card-materi">' + escapeHtml(item.materi) + '</h3>' +
               '<p class="card-teacher"><strong>Guru:</strong> ' + escapeHtml(item.namaGuru) + '</p>' +
               '<p class="card-notes"><strong>Keterangan:</strong> ' + (item.keterangan ? escapeHtml(item.keterangan) : '-') + '</p>' +
-              '<p class="card-filler"><strong>Pengisi:</strong> ' + escapeHtml(filledBy) + '</p>' +
+              '<p class="card-filler"><strong>Pengisi:</strong> ' + escapeHtml(filledByDisplay) + '</p>' +
               actionsHtml +
             '</article>'
           );
@@ -976,7 +973,9 @@
     const session = readAuthSession();
     const publicUserChip = document.getElementById('public-user-chip');
     const publicLogoutBtn = document.getElementById('btn-public-logout');
+    const navInputLink = document.getElementById('nav-input-jurnal');
     const navBannerLink = document.getElementById('nav-change-banner');
+    const navLoginLink = document.getElementById('nav-login-link');
     if (session) {
       if (publicUserChip) {
         publicUserChip.textContent = '@' + session.username + ' (' + session.role + ')';
@@ -988,9 +987,11 @@
           performLogoutRedirect('index.html');
         });
       }
+      if (navInputLink) navInputLink.hidden = false;
       if (navBannerLink && session.role === 'guru') {
         navBannerLink.hidden = false;
       }
+      if (navLoginLink) navLoginLink.hidden = true;
     }
 
     const frontBannerImg = document.getElementById('front-banner-img');
@@ -1122,6 +1123,9 @@
     updateModeBadge(badgeEl, bannerEl);
 
     const loginPanel = document.getElementById('admin-login-panel');
+    const inputSection = document.getElementById('input-jurnal');
+    const navInputLink = document.getElementById('nav-admin-input');
+    const navLoginLink = document.getElementById('nav-admin-login');
     const loginForm = document.getElementById('login-form');
     const loginUsernameInput = document.getElementById('login-username-input');
     const loginPasswordInput = document.getElementById('login-password-input');
@@ -1311,6 +1315,9 @@
       const isAdminRole = Boolean(session && session.role === 'admin');
 
       if (loginPanel) loginPanel.hidden = loggedIn;
+      if (inputSection) inputSection.hidden = !loggedIn;
+      if (navInputLink) navInputLink.hidden = !loggedIn;
+      if (navLoginLink) navLoginLink.hidden = loggedIn;
       if (logoutBtn) logoutBtn.hidden = !loggedIn;
       if (accountPanel) accountPanel.hidden = !loggedIn;
       if (adminOnlyNotice) adminOnlyNotice.hidden = !isAdminRole;
@@ -1326,10 +1333,12 @@
       }
 
       if (inputFillerBadge) {
-        inputFillerBadge.textContent = loggedIn
-          ? 'Pengisi Tercatat: @' + session.username + ' (' + session.role + ')'
-          : 'Tanpa Login (Tamu)';
-        inputFillerBadge.className = loggedIn ? 'badge-open badge-logged' : 'badge-open';
+        if (loggedIn) {
+          inputFillerBadge.textContent = 'Pengisi: @' + session.username + ' (' + session.role + ')';
+          inputFillerBadge.className = 'badge-open badge-logged';
+        } else {
+          inputFillerBadge.textContent = '';
+        }
       }
 
       if (isGuru) {
@@ -1578,9 +1587,11 @@
           keterangan: keteranganInput.value
         };
 
-        const auth = activeSession
-          ? { username: activeSession.username, password: activeSession.password }
-          : null;
+        if (!activeSession) {
+          showToast('Silakan login terlebih dahulu untuk menginput data jurnal.', 'error');
+          return;
+        }
+        const auth = { username: activeSession.username, password: activeSession.password };
 
         submitBtn.disabled = true;
         const originalText = submitBtn.textContent;
@@ -1592,7 +1603,7 @@
             showToast('Data jurnal berhasil diperbarui.', 'success');
           } else {
             const saved = await Api.createEntry(payload, auth);
-            showToast('Jurnal baru berhasil disimpan (' + (saved.filledBy || 'Tamu') + ').', 'success');
+            showToast('Jurnal baru berhasil disimpan (@' + saved.filledBy + ').', 'success');
             if (saveSuccessBox) saveSuccessBox.hidden = false;
           }
           resetJournalForm();

@@ -7,9 +7,9 @@ Aplikasi web untuk mencatat dan memantau **Jurnal Belajar Kelas** dengan penyimp
 - **Banner Halaman Depan 1920 × 1080 px ([index.html](index.html)):**
   - Menampilkan banner rasio 16:9 (`1920 × 1080 px`) yang gambarnya dapat diganti langsung menggunakan link Google Drive (disimpan di Google Spreadsheet).
 - **Halaman Publik ([index.html](index.html)):**
-  - Tampilan *read-only* untuk melihat data jurnal kelas, lengkap dengan kolom **Pengisi** (`@username` atau `Tamu`), statistik, filter **Kelas**, **Guru**, **Rentang Tanggal**, serta **Ekspor CSV** dan **Cetak**.
-- **Input Jurnal Tanpa Login & Dengan Akun ([admin.html#input-jurnal](admin.html#input-jurnal)):**
-  - Pengisi dapat langsung menyimpan jurnal tanpa login (tercatat sebagai `Tamu (Tanpa Login)`), atau login terlebih dahulu agar username pengisi tercatat otomatis pada setiap entri jurnal.
+  - Tampilan *read-only* untuk melihat data jurnal kelas, lengkap dengan kolom **Pengisi** (`@username`), statistik, filter **Kelas**, **Guru**, **Rentang Tanggal**, serta **Ekspor CSV** dan **Cetak**.
+- **Input Jurnal Khusus Akun Terdaftar ([admin.html](admin.html)):**
+  - Semua penginputan jurnal dilakukan setelah login (tidak ada input tamu/tanpa login) agar setiap entri selalu tercatat sesuai `@username` pengisinya.
 - **Sistem Role (`admin` & `guru`):**
   - **Role `admin`:** Hanya menginput jurnal (tercatat sesuai username-nya) dan **Rubah Password** akun sendiri.
   - **Role `guru`:** Dapat menginput jurnal, **Tambah User Baru** (role `admin` atau `guru`), **Rubah Password**, **Ganti Banner Halaman Depan (1920 × 1080 px)**, serta **Edit & Hapus** data jurnal.

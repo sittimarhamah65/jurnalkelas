@@ -149,7 +149,7 @@ test('escapeHtml neutralizes HTML special characters', function () {
   );
 });
 
-test('Role permissions: guest/admin input, guru adds user/edits/deletes/sets banner, and changePassword works', async function () {
+test('Role permissions: guest input blocked, admin inputs, guru adds user/edits/deletes/sets banner, and changePassword works', async function () {
   global.localStorage = createMemoryStorage();
   global.__ENV_LOCAL__ = { APPS_SCRIPT_URL: '' };
   global.JURNAL_CONFIG = { APPS_SCRIPT_URL: '' };
@@ -163,16 +163,32 @@ test('Role permissions: guest/admin input, guru adds user/edits/deletes/sets ban
   const loggedAdmin = await JurnalApp.Api.login('admin', 'admin123');
   assert.strictEqual(loggedAdmin.role, 'admin');
 
-  // Guest createEntry tanpa login -> filledBy Tamu
-  const guestEntry = await JurnalApp.Api.createEntry({
+  // Input jurnal tanpa login harus DITOLAK
+  let guestBlocked = false;
+  try {
+    await JurnalApp.Api.createEntry({
+      kelas: 'X-A',
+      namaGuru: 'Pak Andi',
+      materi: 'Aljabar',
+      hari: 'Kamis',
+      tanggal: '2026-12-10',
+      keterangan: 'Tanpa login'
+    });
+  } catch (err) {
+    guestBlocked = /login/i.test(err.message);
+  }
+  assert.strictEqual(guestBlocked, true);
+
+  // Input jurnal dengan akun admin berhasil dan mencatat username pengisi
+  const adminEntry = await JurnalApp.Api.createEntry({
     kelas: 'X-A',
     namaGuru: 'Pak Andi',
     materi: 'Aljabar',
     hari: 'Kamis',
     tanggal: '2026-12-10',
-    keterangan: 'Tamu'
-  });
-  assert.strictEqual(guestEntry.filledBy, 'Tamu (Tanpa Login)');
+    keterangan: 'Tercatat dari admin'
+  }, adminAuth);
+  assert.strictEqual(adminEntry.filledBy, 'admin');
 
   // Role admin TIDAK boleh tambah user baru
   let adminAddBlocked = false;

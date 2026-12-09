@@ -24,8 +24,8 @@
         <span id="connection-badge" class="status-pill status-demo">Mode Demo Lokal</span>
         <span id="session-user-badge" class="user-chip" hidden></span>
         <a href="index.html" class="nav-link">Halaman Publik</a>
-        <a href="#input-jurnal" class="nav-link active" aria-current="page">Input Jurnal</a>
-        <a href="#login-admin" class="nav-link nav-cta">Login / Akun</a>
+        <a id="nav-admin-input" href="#input-jurnal" class="nav-link active" aria-current="page" hidden>Input Jurnal</a>
+        <a id="nav-admin-login" href="#login-admin" class="nav-link nav-cta">Login Akun</a>
         <button type="button" id="btn-toggle-settings" class="btn btn-secondary btn-sm">Koneksi GS</button>
         <button type="button" id="btn-logout" class="btn btn-danger btn-sm" hidden>Keluar</button>
       </nav>
@@ -58,15 +58,15 @@
       </div>
     </section>
 
-    <!-- Bagian 1: Form Input Jurnal (Tetap bisa simpan tanpa login, atau dengan username jika login) -->
-    <section id="input-jurnal" class="panel form-panel">
+    <!-- Bagian 1: Form Input Jurnal (Khusus user yang sudah login: admin / guru) -->
+    <section id="input-jurnal" class="panel form-panel" hidden>
       <div class="panel-header">
         <div>
           <div class="title-with-badge">
             <h2 id="form-title" class="panel-title">Input Jurnal Belajar Baru</h2>
-            <span id="input-filler-badge" class="badge-open">Tanpa Login (Tamu)</span>
+            <span id="input-filler-badge" class="badge-open badge-logged"></span>
           </div>
-          <p class="panel-desc">Bisa langsung simpan tanpa login (tercatat sebagai Tamu), atau login terlebih dahulu agar username Anda tercatat sebagai pengisi jurnal.</p>
+          <p class="panel-desc">Setiap data jurnal yang disimpan otomatis tercatat atas username akun Anda di Google Spreadsheet.</p>
         </div>
         <a href="index.html" class="btn btn-secondary btn-sm">Lihat Data Publik &rarr;</a>
       </div>
@@ -141,10 +141,10 @@
           <span class="auth-eyebrow">Portal Login Akun</span>
           <h2 class="auth-heading">Masuk Sesuai Peran Anda</h2>
           <p class="auth-lead">
-            Masuk dengan username &amp; password agar identitas pengisi jurnal tercatat otomatis sesuai username Anda.
+            Semua penginputan jurnal wajib melalui login akun terlebih dahulu agar identitas pengisi tercatat otomatis sesuai username Anda.
           </p>
           <ul class="auth-checklist">
-            <li><strong>Role Admin:</strong> Hanya menginput jurnal (tercatat atas username) &amp; rubah password sendiri.</li>
+            <li><strong>Role Admin:</strong> Menginput data jurnal (tercatat atas username) &amp; rubah password sendiri.</li>
             <li><strong>Role Guru:</strong> Input jurnal, tambah user baru, kelola/edit/hapus jurnal, rubah password, &amp; ganti banner halaman depan (1920 &times; 1080 px).</li>
           </ul>
           <div class="auth-destination-box">
@@ -176,8 +176,7 @@
           </form>
 
           <div class="auth-footer-links">
-            <a href="#input-jurnal">&uarr; Isi Jurnal Tanpa Login</a>
-            <a href="index.html">Lihat Halaman Publik &rarr;</a>
+            <a href="index.html">&larr; Kembali ke Halaman Publik</a>
           </div>
         </div>
       </div>
