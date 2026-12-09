@@ -1,0 +1,9 @@
+{
+  "name": "jurnal-belajar-kelas",
+  "version": "1.0.0",
+  "description": "Aplikasi Jurnal Belajar Kelas terintegrasi Google Spreadsheet & Google Apps Script",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/app.test.js"
+  }
+}

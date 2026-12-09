@@ -1,0 +1,12 @@
+# Environment lokal (berisi Base URL Google Apps Script)
+.env.local
+.env.*.local
+
+# File Google Apps Script tidak boleh di-push ke GitHub
+*.gs
+gas/
+
+# Node / OS / Editor
+node_modules/
+.DS_Store
+Thumbs.db

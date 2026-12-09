@@ -230,7 +230,9 @@ function doGet(e) {
 }
 
 /**
- * Endpoint POST: verifikasi admin, tambah, ubah, dan hapus data jurnal.
+ * Endpoint POST:
+ * - create: terbuka tanpa login agar guru/pengisi jurnal dapat langsung menyimpan data.
+ * - verify, update, delete: wajib menyertakan PIN Admin yang valid.
  * Menggunakan text/plain atau application/json pada body JSON agar aman dari CORS preflight browser.
  */
 function doPost(e) {
@@ -244,23 +246,6 @@ function doPost(e) {
 
     const body = JSON.parse(e.postData.contents);
     const action = String(body.action || '').trim();
-    const adminPin = String(body.adminPin || '').trim();
-
-    if (adminPin !== getAdminPin_()) {
-      return jsonResponse_({
-        ok: false,
-        code: 'UNAUTHORIZED',
-        error: 'PIN Admin salah atau tidak valid.'
-      });
-    }
-
-    if (action === 'verify') {
-      return jsonResponse_({
-        ok: true,
-        message: 'PIN Admin terverifikasi.'
-      });
-    }
-
     const sheet = getJournalSheet_();
     const nowIso = new Date().toISOString();
 
@@ -289,6 +274,23 @@ function doPost(e) {
         ok: true,
         message: 'Jurnal berhasil disimpan ke Spreadsheet.',
         data: Object.assign({ id: id, createdAt: nowIso, updatedAt: nowIso }, entry)
+      });
+    }
+
+    // Aksi di bawah ini khusus Admin (wajib PIN Admin)
+    const adminPin = String(body.adminPin || '').trim();
+    if (adminPin !== getAdminPin_()) {
+      return jsonResponse_({
+        ok: false,
+        code: 'UNAUTHORIZED',
+        error: 'PIN Admin salah atau tidak valid.'
+      });
+    }
+
+    if (action === 'verify') {
+      return jsonResponse_({
+        ok: true,
+        message: 'PIN Admin terverifikasi.'
       });
     }
 

@@ -219,11 +219,17 @@
     return (root.JURNAL_CONFIG) || {};
   }
 
+  function getEnvConfig() {
+    return (root.__ENV_LOCAL__) || {};
+  }
+
   function getActiveScriptUrl() {
     if (typeof localStorage !== 'undefined') {
       const override = localStorage.getItem(STORAGE_KEYS.CUSTOM_GS_URL);
       if (override && override.trim()) return override.trim();
     }
+    const envUrl = String(getEnvConfig().APPS_SCRIPT_URL || '').trim();
+    if (envUrl) return envUrl;
     return String(getConfig().APPS_SCRIPT_URL || '').trim();
   }
 
@@ -358,12 +364,12 @@
 
       const expected = String(getConfig().DEMO_ADMIN_PIN || 'admin123');
       if (cleanPin !== expected) {
-        throw new Error('PIN Admin demo salah (default: admin123).');
+        throw new Error('PIN Admin yang dimasukkan salah.');
       }
       return true;
     },
 
-    createEntry: async function (entryData, adminPin) {
+    createEntry: async function (entryData) {
       const check = validateJournalInput(entryData);
       if (!check.valid) {
         throw new Error(check.errors.join(' '));
@@ -372,13 +378,11 @@
       if (getActiveScriptUrl()) {
         const res = await requestGasPost({
           action: 'create',
-          adminPin: adminPin,
           data: check.data
         });
         return res.data;
       }
 
-      await Api.verifyAdminPin(adminPin);
       const list = readDemoEntries();
       const nowIso = new Date().toISOString();
       const newEntry = Object.assign({}, check.data, {
