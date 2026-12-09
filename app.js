@@ -709,11 +709,13 @@
     updateModeBadge(badgeEl, bannerEl);
 
     const loginPanel = document.getElementById('admin-login-panel');
-    const workspacePanel = document.getElementById('admin-workspace');
+    const managePanel = document.getElementById('admin-manage-panel');
     const loginForm = document.getElementById('login-form');
     const pinInput = document.getElementById('admin-pin-input');
+    const togglePinBtn = document.getElementById('btn-toggle-pin');
     const loginErrorEl = document.getElementById('login-error');
     const logoutBtn = document.getElementById('btn-logout');
+    const saveSuccessBox = document.getElementById('save-success-box');
 
     // Settings URL GS
     const gsUrlInput = document.getElementById('gs-url-input');
@@ -819,14 +821,27 @@
       }
     }
 
-    function showWorkspace(unlocked) {
+    function showAdminManagement(unlocked) {
       if (loginPanel) loginPanel.hidden = unlocked;
-      if (workspacePanel) workspacePanel.hidden = !unlocked;
+      if (managePanel) managePanel.hidden = !unlocked;
       if (logoutBtn) logoutBtn.hidden = !unlocked;
       if (unlocked) {
-        resetJournalForm();
         loadAdminData();
+      } else {
+        if (editIdInput && editIdInput.value) {
+          resetJournalForm();
+        }
       }
+    }
+
+    resetJournalForm();
+
+    if (togglePinBtn && pinInput) {
+      togglePinBtn.addEventListener('click', function () {
+        const isHidden = pinInput.type === 'password';
+        pinInput.type = isHidden ? 'text' : 'password';
+        togglePinBtn.textContent = isHidden ? 'Sembunyikan' : 'Tampilkan';
+      });
     }
 
     if (toggleSettingsBtn && settingsPanel) {
@@ -848,7 +863,7 @@
         if (activePin) {
           sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PIN_SESSION);
           activePin = '';
-          showWorkspace(false);
+          showAdminManagement(false);
         }
       });
     }
@@ -875,8 +890,11 @@
           activePin = pin;
           sessionStorage.setItem(STORAGE_KEYS.ADMIN_PIN_SESSION, pin);
           if (pinInput) pinInput.value = '';
-          showWorkspace(true);
-          showToast('Berhasil masuk sebagai Admin.', 'success');
+          showAdminManagement(true);
+          showToast('Berhasil masuk ke Dashboard Kelola Admin.', 'success');
+          if (managePanel) {
+            managePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         } catch (err) {
           if (loginErrorEl) {
             loginErrorEl.textContent = err.message || 'PIN Admin tidak valid.';
@@ -892,7 +910,7 @@
       logoutBtn.addEventListener('click', function () {
         activePin = '';
         sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PIN_SESSION);
-        showWorkspace(false);
+        showAdminManagement(false);
         showToast('Sesi Admin ditutup.', 'info');
       });
     }
@@ -900,6 +918,7 @@
     if (journalForm) {
       journalForm.addEventListener('submit', async function (e) {
         e.preventDefault();
+        if (saveSuccessBox) saveSuccessBox.hidden = true;
         const payload = {
           id: editIdInput ? editIdInput.value.trim() : '',
           kelas: kelasInput.value,
@@ -919,11 +938,14 @@
             await Api.updateEntry(payload, activePin);
             showToast('Data jurnal berhasil diperbarui.', 'success');
           } else {
-            await Api.createEntry(payload, activePin);
+            await Api.createEntry(payload);
             showToast('Jurnal baru berhasil disimpan.', 'success');
+            if (saveSuccessBox) saveSuccessBox.hidden = false;
           }
           resetJournalForm();
-          await loadAdminData();
+          if (activePin) {
+            await loadAdminData();
+          }
         } catch (err) {
           showToast(err.message || 'Gagal menyimpan data jurnal.', 'error');
         } finally {
@@ -970,15 +992,15 @@
     if (activePin) {
       Api.verifyAdminPin(activePin)
         .then(function () {
-          showWorkspace(true);
+          showAdminManagement(true);
         })
         .catch(function () {
           activePin = '';
           sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PIN_SESSION);
-          showWorkspace(false);
+          showAdminManagement(false);
         });
     } else {
-      showWorkspace(false);
+      showAdminManagement(false);
     }
   }
 

@@ -1,14 +1,14 @@
 /**
  * Konfigurasi Aplikasi Jurnal Belajar Kelas
  * -----------------------------------------
- * Tempelkan URL Web App Google Apps Script Anda di APPS_SCRIPT_URL
- * setelah melakukan Deploy pada file gas/Code.gs.
+ * Untuk keamanan saat upload ke GitHub, simpan URL Web App Google Apps Script
+ * di file `.env.local` (GOOGLE_SCRIPT_BASE_URL) lalu jalankan `node server.js`.
  *
- * Jika APPS_SCRIPT_URL dibiarkan kosong (""), aplikasi otomatis berjalan
- * dalam Mode Demo Lokal (menggunakan localStorage browser) untuk pratinjau.
+ * Biarkan APPS_SCRIPT_URL kosong ("") di file ini agar URL asli tidak ikut
+ * ter-push ke GitHub.
  */
 window.JURNAL_CONFIG = {
-  APPS_SCRIPT_URL: 'https://script.google.com/a/macros/guru.smp.belajar.id/s/AKfycbzyzlJCbEwR_GYZz2vza-8CnOFAXCtZM7rHz3Y70UlqfvZScaRLKIg7blR9oDXyytOW/exec',
+  APPS_SCRIPT_URL: '',
   APP_TITLE: 'Jurnal Belajar Kelas',
   SCHOOL_NAME: 'Sistem Pencatatan KBM Harian',
   DEMO_ADMIN_PIN: 'admin123',
