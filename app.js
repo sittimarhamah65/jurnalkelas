@@ -458,8 +458,15 @@
     return json;
   }
 
+  function getShortScriptLabel(url) {
+    const clean = String(url || '').trim();
+    if (!clean) return '-';
+    return clean.length > 26 ? '...' + clean.slice(-22) : clean;
+  }
+
   async function requestGasPost(payload) {
-    const baseUrl = getActiveScriptUrl();
+    const info = getActiveScriptInfo();
+    const baseUrl = info.url;
     const response = await fetch(baseUrl, {
       method: 'POST',
       redirect: 'follow',
@@ -477,7 +484,8 @@
       if (/PIN Admin/i.test(errMsg)) {
         throw new Error(
           errMsg +
-          ' Deployment Google Apps Script masih memakai Code.gs versi lama — salin ulang gas/Code.gs ke Apps Script lalu deploy versi baru, atau klik Reset Koneksi di halaman login.'
+          ' Deployment Google Apps Script di endpoint (' + info.source + ': ' + getShortScriptLabel(baseUrl) +
+          ') masih memakai Code.gs versi lama — salin ulang gas/Code.gs ke Apps Script lalu deploy versi baru, atau klik Lupa/Reset -> Reset Cache Koneksi Browser.'
         );
       }
       throw new Error(errMsg);
@@ -1307,6 +1315,7 @@
     const loginUsernameInput = document.getElementById('login-username-input');
     const loginPasswordInput = document.getElementById('login-password-input');
     const togglePassBtn = document.getElementById('btn-toggle-pin');
+    const loginConnectionInfoEl = document.getElementById('login-connection-info');
     const loginErrorEl = document.getElementById('login-error');
     const resetLoginFormBtn = document.getElementById('btn-reset-login-form');
     const toggleResetPanelBtn = document.getElementById('btn-toggle-reset');
@@ -1363,9 +1372,29 @@
     const toggleSettingsBtn = document.getElementById('btn-toggle-settings');
     const settingsPanel = document.getElementById('gs-settings-panel');
 
+    function renderLoginConnectionInfo() {
+      if (!loginConnectionInfoEl) return;
+      const info = getActiveScriptInfo();
+      const labels = {
+        env: '.env.local (GOOGLE_SCRIPT_BASE_URL)',
+        cache: 'Cache Browser (Koneksi GS)',
+        config: 'config.js',
+        demo: 'Mode Demo Lokal'
+      };
+      const sourceLabel = labels[info.source] || info.source;
+      if (info.url) {
+        loginConnectionInfoEl.textContent =
+          'Koneksi aktif: ' + sourceLabel + ' (' + getShortScriptLabel(info.url) + ')';
+      } else {
+        loginConnectionInfoEl.textContent =
+          'Koneksi aktif: Mode Demo Lokal (.env.local / env-config.js belum termuat).';
+      }
+    }
+
     if (gsUrlInput) {
       gsUrlInput.value = getActiveScriptUrl();
     }
+    renderLoginConnectionInfo();
 
     // Form Jurnal
     const journalForm = document.getElementById('journal-form');
@@ -1575,6 +1604,7 @@
         }
         setCustomScriptUrl(val);
         updateModeBadge(badgeEl, bannerEl);
+        renderLoginConnectionInfo();
         showToast(val ? 'URL Google Apps Script disimpan.' : 'Beralih ke Mode Demo Lokal.', 'success');
         if (activeSession) {
           writeAuthSession(null);
@@ -1588,6 +1618,7 @@
         gsUrlInput.value = '';
         setCustomScriptUrl('');
         updateModeBadge(badgeEl, bannerEl);
+        renderLoginConnectionInfo();
         showToast('Kembali menggunakan konfigurasi default.', 'info');
       });
     }
@@ -1649,6 +1680,7 @@
         Api.resetBrowserConnection();
         if (gsUrlInput) gsUrlInput.value = getActiveScriptUrl();
         updateModeBadge(badgeEl, bannerEl);
+        renderLoginConnectionInfo();
         if (loginErrorEl) {
           loginErrorEl.textContent = '';
           loginErrorEl.hidden = true;

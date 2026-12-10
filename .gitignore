@@ -1,6 +1,7 @@
 # Environment lokal (berisi Base URL Google Apps Script)
 .env.local
 .env.*.local
+env-config.js
 
 # File Google Apps Script tidak boleh di-push ke GitHub
 *.gs

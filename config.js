@@ -8,7 +8,7 @@
  * ter-push ke GitHub.
  */
 window.JURNAL_CONFIG = {
-  APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbwqQ3Gc0yncLjPI4FbYaNp6jBFZgvbSSd4fp_fLk2pPHqvd0PSj7EBmUYV2OhCSNuyh/exec',
   APP_TITLE: 'Jurnal Belajar Kelas',
   SCHOOL_NAME: 'Sistem Pencatatan KBM Harian',
   DEMO_ADMIN_PIN: 'admin123',

@@ -805,6 +805,18 @@ textarea {
   font-weight: 600;
 }
 
+.connection-info-note {
+  margin: 0.35rem 0 0.85rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
 .mb-1 {
   margin-bottom: 1rem;
 }

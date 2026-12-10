@@ -324,8 +324,10 @@ test('Api.getMode detects GOOGLE_SCRIPT_BASE_URL from __ENV_LOCAL__ and clears s
   global.__ENV_LOCAL__ = { APPS_SCRIPT_URL: '' };
 });
 
-test('server.js parses .env.local, builds /env-config.js, and blocks sensitive paths', function () {
-  const tmpFile = path.join(os.tmpdir(), 'jurnalkelas-env-' + Date.now() + '.local');
+test('server.js parses .env.local, syncs env-config.js, builds script, and blocks sensitive paths', function () {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jurnalkelas-env-'));
+  const tmpFile = path.join(tmpDir, '.env.local');
+  const tmpOut = path.join(tmpDir, 'env-config.js');
   fs.writeFileSync(
     tmpFile,
     '# comment\nGOOGLE_SCRIPT_BASE_URL="https://script.google.com/macros/s/ABC/exec"\n',
@@ -333,12 +335,21 @@ test('server.js parses .env.local, builds /env-config.js, and blocks sensitive p
   );
 
   const parsed = Server.parseEnvFile(tmpFile);
-  fs.unlinkSync(tmpFile);
-
   assert.strictEqual(
     parsed.GOOGLE_SCRIPT_BASE_URL,
     'https://script.google.com/macros/s/ABC/exec'
   );
+
+  const synced = Server.syncEnvConfigFile(tmpDir);
+  assert.strictEqual(synced.url, 'https://script.google.com/macros/s/ABC/exec');
+  assert.ok(fs.existsSync(tmpOut));
+  const diskScript = fs.readFileSync(tmpOut, 'utf8');
+  assert.ok(diskScript.includes('window.__ENV_LOCAL__'));
+  assert.ok(diskScript.includes('https://script.google.com/macros/s/ABC/exec'));
+
+  fs.unlinkSync(tmpOut);
+  fs.unlinkSync(tmpFile);
+  fs.rmdirSync(tmpDir);
 
   const script = Server.buildEnvConfigScript(parsed);
   assert.ok(script.includes('window.__ENV_LOCAL__'));

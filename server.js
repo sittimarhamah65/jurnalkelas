@@ -56,6 +56,32 @@ function buildEnvConfigScript(envMap) {
 }
 
 /**
+ * Menyinkronkan file env-config.js di disk dari .env.local (tetap di-gitignore)
+ * agar tetap terbaca meski halaman dibuka lewat Live Server / server statis lain.
+ */
+function syncEnvConfigFile(rootDir) {
+  const dir = rootDir || ROOT_DIR;
+  const envPath = path.join(dir, '.env.local');
+  const outPath = path.join(dir, 'env-config.js');
+  const envMap = parseEnvFile(envPath);
+  const nextScript = buildEnvConfigScript(envMap);
+
+  try {
+    const prev = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8') : '';
+    if (prev !== nextScript) {
+      fs.writeFileSync(outPath, nextScript, 'utf8');
+    }
+  } catch (_) {
+    // Abaikan jika direktori read-only; /env-config.js tetap disajikan dinamis via HTTP.
+  }
+
+  return {
+    script: nextScript,
+    url: String(envMap.GOOGLE_SCRIPT_BASE_URL || '').trim()
+  };
+}
+
+/**
  * Memastikan path request tidak mengakses file sensitif (.env*, .git, *.gs, server.js).
  */
 function isBlockedPath(relPath) {
@@ -70,18 +96,18 @@ function isBlockedPath(relPath) {
 
 function createAppServer(rootDir) {
   const dir = rootDir || ROOT_DIR;
-  const envPath = path.join(dir, '.env.local');
+  syncEnvConfigFile(dir);
 
   return http.createServer(function (req, res) {
     const reqUrl = (req.url || '/').split('?')[0];
 
     if (reqUrl === '/env-config.js') {
-      const envMap = parseEnvFile(envPath);
+      const synced = syncEnvConfigFile(dir);
       res.writeHead(200, {
         'Content-Type': 'application/javascript; charset=utf-8',
         'Cache-Control': 'no-store'
       });
-      res.end(buildEnvConfigScript(envMap));
+      res.end(synced.script);
       return;
     }
 
@@ -127,6 +153,7 @@ if (require.main === module) {
 module.exports = {
   parseEnvFile: parseEnvFile,
   buildEnvConfigScript: buildEnvConfigScript,
+  syncEnvConfigFile: syncEnvConfigFile,
   isBlockedPath: isBlockedPath,
   createAppServer: createAppServer
 };
