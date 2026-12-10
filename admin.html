@@ -156,11 +156,50 @@
             </div>
 
             <p id="login-error" class="error-text" hidden></p>
-            <button type="submit" class="btn btn-primary btn-full">Masuk</button>
+            <div class="auth-actions-row">
+              <button type="submit" class="btn btn-primary btn-grow">Masuk</button>
+              <button type="button" id="btn-reset-login-form" class="btn btn-secondary">Reset</button>
+            </div>
           </form>
 
           <div class="auth-footer-links">
             <a href="index.html">&larr; Kembali ke Halaman Publik</a>
+            <button type="button" id="btn-toggle-reset" class="link-button">Lupa / Reset Password via Email</button>
+          </div>
+
+          <div id="login-reset-panel" class="reset-panel" hidden>
+            <p class="reset-title">Reset Password ke Email</p>
+            <p class="reset-desc">Masukkan username Anda. Kode verifikasi 6 digit akan dikirim ke email terdaftar akun tersebut (atau email pemilik Spreadsheet).</p>
+
+            <form id="reset-request-otp-form" class="reset-form">
+              <div class="field">
+                <label for="reset-otp-username">Username Akun</label>
+                <input type="text" id="reset-otp-username" placeholder="Contoh: guru atau admin" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm btn-full">Kirim Kode Reset ke Email</button>
+            </form>
+
+            <p id="reset-otp-status" class="info-text-sm" hidden></p>
+
+            <form id="reset-confirm-otp-form" class="reset-form" hidden>
+              <div class="field">
+                <label for="reset-otp-code">Kode Verifikasi dari Email (6 Digit)</label>
+                <input type="text" id="reset-otp-code" inputmode="numeric" maxlength="6" placeholder="Masukkan 6 digit kode" required>
+              </div>
+              <div class="field">
+                <label for="reset-otp-new-password">Password Baru</label>
+                <input type="password" id="reset-otp-new-password" placeholder="Minimal 4 karakter" required>
+              </div>
+              <div class="field">
+                <label for="reset-otp-confirm-password">Konfirmasi Password Baru</label>
+                <input type="password" id="reset-otp-confirm-password" placeholder="Ulangi password baru" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm btn-full">Konfirmasi &amp; Reset Password</button>
+            </form>
+
+            <div class="reset-divider">
+              <button type="button" id="btn-reset-browser-state" class="btn btn-secondary btn-sm btn-full">Reset Cache Koneksi Browser</button>
+            </div>
           </div>
         </div>
       </div>
@@ -192,14 +231,24 @@
           </div>
         </div>
 
-        <!-- Fitur Rubah Password (Admin & Guru) -->
+        <!-- Fitur Rubah Password & Email Pemulihan (Admin & Guru) -->
         <section id="rubah-password" class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Rubah Password Akun</h2>
-              <p class="panel-desc">Perbarui password akun yang sedang Anda gunakan saat ini.</p>
+              <h2 class="panel-title">Rubah Password &amp; Email Akun</h2>
+              <p class="panel-desc">Perbarui password atau email pemulihan akun yang sedang Anda gunakan.</p>
             </div>
           </div>
+
+          <form id="update-email-form" class="settings-row mb-1">
+            <div class="field field-grow">
+              <label for="account-email-input">Email Akun (untuk Reset Password)</label>
+              <input type="email" id="account-email-input" placeholder="nama@sekolah.sch.id">
+            </div>
+            <div class="settings-actions">
+              <button type="submit" class="btn btn-secondary">Simpan Email</button>
+            </div>
+          </form>
 
           <form id="change-password-form" class="form-row-3">
             <div class="field">
@@ -234,7 +283,7 @@
               </div>
             </div>
 
-            <form id="add-user-form" class="form-row-4">
+            <form id="add-user-form" class="form-row-5">
               <div class="field">
                 <label for="new-user-username">Username <span class="req">*</span></label>
                 <input type="text" id="new-user-username" placeholder="Contoh: bu_siti" required>
@@ -242,6 +291,10 @@
               <div class="field">
                 <label for="new-user-name">Nama Lengkap <span class="req">*</span></label>
                 <input type="text" id="new-user-name" placeholder="Contoh: Siti Aminah, M.Pd." required>
+              </div>
+              <div class="field">
+                <label for="new-user-email">Email (untuk Reset Password)</label>
+                <input type="email" id="new-user-email" placeholder="Contoh: siti@gmail.com">
               </div>
               <div class="field">
                 <label for="new-user-password">Password <span class="req">*</span></label>
@@ -265,13 +318,14 @@
                   <tr>
                     <th>Username</th>
                     <th>Nama Lengkap</th>
+                    <th>Email</th>
                     <th>Role</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="users-tbody">
                   <tr>
-                    <td colspan="4" class="empty-cell">Memuat daftar user...</td>
+                    <td colspan="5" class="empty-cell">Memuat daftar user...</td>
                   </tr>
                 </tbody>
               </table>

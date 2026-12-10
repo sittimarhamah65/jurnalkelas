@@ -268,6 +268,46 @@ test('Role permissions: guest input blocked, admin inputs, guru adds user/edits/
   await JurnalApp.Api.deleteUser('piketan', guruAuth);
 });
 
+test('Email password reset flow and updateEmail work cleanly', async function () {
+  global.localStorage = createMemoryStorage();
+  global.sessionStorage = createMemoryStorage();
+  global.__ENV_LOCAL__ = { APPS_SCRIPT_URL: '' };
+  global.JURNAL_CONFIG = { APPS_SCRIPT_URL: '' };
+
+  localStorage.setItem('jurnalkelas_custom_gs_url', 'https://script.google.com/macros/s/OLD/exec');
+  assert.strictEqual(JurnalApp.Api.getMode(), 'spreadsheet');
+
+  JurnalApp.Api.resetBrowserConnection();
+  assert.strictEqual(JurnalApp.Api.getMode(), 'demo');
+
+  // Update email akun admin
+  const savedEmail = await JurnalApp.Api.updateEmail(
+    { username: 'admin', password: 'admin123' },
+    'admin_baru@gmail.com'
+  );
+  assert.strictEqual(savedEmail, 'admin_baru@gmail.com');
+
+  // Minta kode reset password ke email
+  const reqRes = await JurnalApp.Api.requestPasswordReset('admin');
+  assert.strictEqual(reqRes.maskedEmail, 'ad***@gmail.com');
+  assert.ok(/^\d{6}$/.test(reqRes.demoOtp));
+
+  // Kode OTP salah harus ditolak
+  let wrongCodeRejected = false;
+  try {
+    await JurnalApp.Api.confirmPasswordReset('admin', '000000', 'passbaru99');
+  } catch (err) {
+    wrongCodeRejected = /tidak sesuai/i.test(err.message);
+  }
+  assert.strictEqual(wrongCodeRejected, true);
+
+  // Kode OTP benar berhasil mengganti password
+  await JurnalApp.Api.confirmPasswordReset('admin', reqRes.demoOtp, 'passbaru99');
+  const loggedReset = await JurnalApp.Api.login('admin', 'passbaru99');
+  assert.strictEqual(loggedReset.username, 'admin');
+  assert.strictEqual(loggedReset.email, 'admin_baru@gmail.com');
+});
+
 test('Api.getMode detects GOOGLE_SCRIPT_BASE_URL from __ENV_LOCAL__', function () {
   global.__ENV_LOCAL__ = {
     APPS_SCRIPT_URL: 'https://script.google.com/macros/s/TEST/exec'

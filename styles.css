@@ -735,6 +735,87 @@ textarea {
   text-decoration: underline;
 }
 
+.auth-actions-row {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.btn-grow {
+  flex: 1;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.reset-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.reset-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.reset-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.reset-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.reset-divider {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.info-text-sm {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mb-1 {
+  margin-bottom: 1rem;
+}
+
+.form-row-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
 .error-text {
   margin: 0;
   color: var(--danger);
@@ -1039,7 +1120,8 @@ textarea {
 @media (max-width: 1024px) {
   .filter-grid,
   .form-row-3,
-  .form-row-4 {
+  .form-row-4,
+  .form-row-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .admin-grid {
@@ -1064,7 +1146,8 @@ textarea {
   .filter-grid,
   .form-row-2,
   .form-row-3,
-  .form-row-4 {
+  .form-row-4,
+  .form-row-5 {
     grid-template-columns: 1fr;
   }
   .banner-frame {

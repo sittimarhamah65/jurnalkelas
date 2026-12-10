@@ -29,6 +29,7 @@
   const STORAGE_KEYS = {
     DEMO_ENTRIES: 'jurnalkelas_demo_entries_v2',
     DEMO_USERS: 'jurnalkelas_demo_users_v1',
+    DEMO_OTP: 'jurnalkelas_demo_otp_v1',
     DEMO_BANNER: 'jurnalkelas_demo_banner_v1',
     CUSTOM_GS_URL: 'jurnalkelas_custom_gs_url',
     AUTH_SESSION: 'jurnalkelas_auth_session_v1'
@@ -304,6 +305,7 @@
         nama: 'Guru Utama',
         password: String(getConfig().DEMO_GURU_PASS || 'guru123'),
         role: 'guru',
+        email: 'guru@sekolah.sch.id',
         createdBy: 'system',
         createdAt: nowIso
       },
@@ -312,6 +314,7 @@
         nama: 'Admin Input',
         password: String(getConfig().DEMO_ADMIN_PASS || getConfig().DEMO_ADMIN_PIN || 'admin123'),
         role: 'admin',
+        email: 'admin@sekolah.sch.id',
         createdBy: 'system',
         createdAt: nowIso
       }
@@ -399,8 +402,16 @@
     return {
       username: found.username,
       nama: found.nama,
-      role: found.role
+      role: found.role,
+      email: found.email || ''
     };
+  }
+
+  function maskEmailLocal(email) {
+    const clean = String(email || '').trim();
+    const at = clean.indexOf('@');
+    if (at <= 1) return clean;
+    return clean.slice(0, 2) + '***' + clean.slice(at);
   }
 
   // --- Network Calls (Google Apps Script) ---
@@ -441,7 +452,14 @@
     }
     const json = await response.json();
     if (!json.ok) {
-      throw new Error(json.error || 'Operasi gagal pada Google Apps Script.');
+      const errMsg = json.error || 'Operasi gagal pada Google Apps Script.';
+      if (/PIN Admin/i.test(errMsg)) {
+        throw new Error(
+          errMsg +
+          ' Deployment Google Apps Script masih memakai Code.gs versi lama — salin ulang gas/Code.gs ke Apps Script lalu deploy versi baru, atau klik Reset Koneksi di halaman login.'
+        );
+      }
+      throw new Error(errMsg);
     }
     return json;
   }
@@ -500,6 +518,116 @@
       return authenticateDemoUser(auth);
     },
 
+    resetBrowserConnection: function () {
+      setCustomScriptUrl('');
+      writeAuthSession(null);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEYS.DEMO_USERS);
+        localStorage.removeItem(STORAGE_KEYS.DEMO_OTP);
+      }
+      return true;
+    },
+
+    requestPasswordReset: async function (username) {
+      const cleanUser = String(username || '').trim().toLowerCase();
+      if (!cleanUser) {
+        throw new Error('Username wajib diisi untuk mengirim kode reset ke email.');
+      }
+
+      if (getActiveScriptUrl()) {
+        const res = await requestGasPost({
+          action: 'requestPasswordReset',
+          username: cleanUser
+        });
+        return {
+          maskedEmail: res.maskedEmail || '',
+          message: res.message || 'Kode reset password telah dikirim ke email terdaftar.'
+        };
+      }
+
+      const users = readDemoUsers();
+      const found = users.find(function (u) { return u.username.toLowerCase() === cleanUser; });
+      if (!found) {
+        throw new Error('Username "' + cleanUser + '" tidak ditemukan.');
+      }
+      const targetEmail = found.email || (cleanUser + '@sekolah.sch.id');
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEYS.DEMO_OTP, JSON.stringify({
+          username: found.username.toLowerCase(),
+          code: code,
+          expiresAt: Date.now() + 15 * 60 * 1000
+        }));
+      }
+      return {
+        maskedEmail: maskEmailLocal(targetEmail),
+        demoOtp: code,
+        message: 'Simulasi Mode Demo: Kode reset untuk ' + maskEmailLocal(targetEmail) + ' adalah ' + code
+      };
+    },
+
+    confirmPasswordReset: async function (username, code, newPassword) {
+      const cleanUser = String(username || '').trim().toLowerCase();
+      const cleanCode = String(code || '').trim();
+      const cleanNew = String(newPassword || '').trim();
+      if (!cleanUser) throw new Error('Username wajib diisi.');
+      if (!cleanCode) throw new Error('Kode verifikasi email wajib diisi.');
+      if (cleanNew.length < 4) throw new Error('Password baru minimal 4 karakter.');
+
+      if (getActiveScriptUrl()) {
+        const res = await requestGasPost({
+          action: 'confirmPasswordReset',
+          username: cleanUser,
+          code: cleanCode,
+          newPassword: cleanNew
+        });
+        return res.message || 'Password berhasil direset.';
+      }
+
+      const rawOtp = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.DEMO_OTP) : null;
+      if (!rawOtp) throw new Error('Tidak ada kode reset aktif. Silakan kirim kode ulang.');
+      const otp = JSON.parse(rawOtp);
+      if (otp.username !== cleanUser) throw new Error('Username tidak cocok dengan permintaan reset.');
+      if (Date.now() > Number(otp.expiresAt || 0)) throw new Error('Kode reset kedaluwarsa.');
+      if (String(otp.code) !== cleanCode) throw new Error('Kode reset tidak sesuai.');
+
+      const users = readDemoUsers();
+      const idx = users.findIndex(function (u) { return u.username.toLowerCase() === cleanUser; });
+      if (idx === -1) throw new Error('User tidak ditemukan.');
+      users[idx].password = cleanNew;
+      writeDemoUsers(users);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEYS.DEMO_OTP);
+      }
+      return 'Password berhasil direset.';
+    },
+
+    updateEmail: async function (auth, email) {
+      const cleanEmail = String(email || '').trim();
+      if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw new Error('Format email tidak valid.');
+      }
+
+      if (getActiveScriptUrl()) {
+        const res = await requestGasPost({
+          action: 'updateEmail',
+          auth: auth,
+          email: cleanEmail
+        });
+        return res.email || cleanEmail;
+      }
+
+      const verified = authenticateDemoUser(auth);
+      const users = readDemoUsers();
+      const idx = users.findIndex(function (u) {
+        return u.username.toLowerCase() === verified.username.toLowerCase();
+      });
+      if (idx === -1) throw new Error('User tidak ditemukan.');
+      users[idx].email = cleanEmail;
+      writeDemoUsers(users);
+      return cleanEmail;
+    },
+
     changePassword: async function (auth, newPassword) {
       const cleanNew = String(newPassword || '').trim();
       if (cleanNew.length < 4) {
@@ -544,6 +672,7 @@
           username: u.username,
           nama: u.nama,
           role: u.role,
+          email: u.email || '',
           createdBy: u.createdBy || '',
           createdAt: u.createdAt || ''
         };
@@ -555,6 +684,7 @@
       const newNama = String((userData && userData.nama) || '').trim();
       const newPassword = String((userData && userData.password) || '').trim();
       const newRole = String((userData && userData.role) || 'admin').trim().toLowerCase();
+      const newEmail = String((userData && userData.email) || '').trim();
 
       if (!newUsername || !/^[a-z0-9_.-]{3,30}$/.test(newUsername)) {
         throw new Error('Username wajib 3-30 karakter (huruf kecil, angka, titik, garis bawah, atau strip).');
@@ -563,6 +693,9 @@
       if (newPassword.length < 4) throw new Error('Password minimal 4 karakter.');
       if (newRole !== 'admin' && newRole !== 'guru') {
         throw new Error('Role harus "admin" atau "guru".');
+      }
+      if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        throw new Error('Format email tidak valid.');
       }
 
       if (getActiveScriptUrl()) {
@@ -573,7 +706,8 @@
             username: newUsername,
             nama: newNama,
             password: newPassword,
-            role: newRole
+            role: newRole,
+            email: newEmail
           }
         });
         return res.user;
@@ -593,6 +727,7 @@
         nama: newNama,
         password: newPassword,
         role: newRole,
+        email: newEmail,
         createdBy: actor.username,
         createdAt: new Date().toISOString()
       };
@@ -602,6 +737,7 @@
         username: created.username,
         nama: created.nama,
         role: created.role,
+        email: created.email,
         createdBy: created.createdBy,
         createdAt: created.createdAt
       };
@@ -1146,6 +1282,17 @@
     const loginPasswordInput = document.getElementById('login-password-input');
     const togglePassBtn = document.getElementById('btn-toggle-pin');
     const loginErrorEl = document.getElementById('login-error');
+    const resetLoginFormBtn = document.getElementById('btn-reset-login-form');
+    const toggleResetPanelBtn = document.getElementById('btn-toggle-reset');
+    const loginResetPanel = document.getElementById('login-reset-panel');
+    const resetBrowserStateBtn = document.getElementById('btn-reset-browser-state');
+    const resetRequestOtpForm = document.getElementById('reset-request-otp-form');
+    const resetOtpUsernameInput = document.getElementById('reset-otp-username');
+    const resetOtpStatusEl = document.getElementById('reset-otp-status');
+    const resetConfirmOtpForm = document.getElementById('reset-confirm-otp-form');
+    const resetOtpCodeInput = document.getElementById('reset-otp-code');
+    const resetOtpNewPassInput = document.getElementById('reset-otp-new-password');
+    const resetOtpConfirmPassInput = document.getElementById('reset-otp-confirm-password');
 
     const logoutBtn = document.getElementById('btn-logout');
     const sessionUserBadge = document.getElementById('session-user-badge');
@@ -1157,16 +1304,19 @@
     const adminOnlyNotice = document.getElementById('admin-only-notice');
     const guruWorkspace = document.getElementById('guru-workspace');
 
-    // Rubah Password
+    // Rubah Password & Email Akun
     const changePasswordForm = document.getElementById('change-password-form');
     const oldPasswordInput = document.getElementById('old-password-input');
     const newPasswordInput = document.getElementById('new-password-input');
     const confirmPasswordInput = document.getElementById('confirm-password-input');
+    const updateEmailForm = document.getElementById('update-email-form');
+    const accountEmailInput = document.getElementById('account-email-input');
 
     // Kelola User (Khusus Role Guru)
     const addUserForm = document.getElementById('add-user-form');
     const newUserUsername = document.getElementById('new-user-username');
     const newUserName = document.getElementById('new-user-name');
+    const newUserEmail = document.getElementById('new-user-email');
     const newUserPassword = document.getElementById('new-user-password');
     const newUserRole = document.getElementById('new-user-role');
     const usersTbody = document.getElementById('users-tbody');
@@ -1278,7 +1428,7 @@
       if (!usersTbody) return;
       const list = Array.isArray(users) ? users : [];
       if (list.length === 0) {
-        usersTbody.innerHTML = '<tr><td colspan="4" class="empty-cell">Belum ada user terdaftar.</td></tr>';
+        usersTbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Belum ada user terdaftar.</td></tr>';
         return;
       }
       const currentUsername = activeSession ? activeSession.username.toLowerCase() : '';
@@ -1287,6 +1437,7 @@
         const roleBadge = u.role === 'guru'
           ? '<span class="badge-role badge-role-guru">guru (Kelola &amp; Tambah User)</span>'
           : '<span class="badge-role badge-role-admin">admin (Hanya Input)</span>';
+        const emailCell = u.email ? escapeHtml(u.email) : '<span class="muted">-</span>';
         const actionBtn = isSelf
           ? '<span class="muted">Akun aktif</span>'
           : '<button type="button" class="btn-icon btn-delete" data-user-action="delete" data-username="' + escapeHtml(u.username) + '">Hapus</button>';
@@ -1295,6 +1446,7 @@
           '<tr>' +
           '<td><strong>@' + escapeHtml(u.username) + '</strong></td>' +
           '<td>' + escapeHtml(u.nama) + '</td>' +
+          '<td>' + emailCell + '</td>' +
           '<td>' + roleBadge + '</td>' +
           '<td>' + actionBtn + '</td>' +
           '</tr>'
@@ -1361,6 +1513,10 @@
         }
       }
 
+      if (accountEmailInput) {
+        accountEmailInput.value = (session && session.email) ? session.email : '';
+      }
+
       if (isGuru) {
         loadGuruData();
       } else if (editIdInput && editIdInput.value) {
@@ -1425,6 +1581,7 @@
             username: user.username,
             nama: user.nama,
             role: user.role,
+            email: user.email || '',
             password: password
           };
           writeAuthSession(sessionObj);
@@ -1442,10 +1599,128 @@
       });
     }
 
+    let pendingResetUsername = '';
+
+    if (resetLoginFormBtn) {
+      resetLoginFormBtn.addEventListener('click', function () {
+        if (loginForm) loginForm.reset();
+        if (loginErrorEl) {
+          loginErrorEl.textContent = '';
+          loginErrorEl.hidden = true;
+        }
+        if (loginUsernameInput) loginUsernameInput.focus();
+      });
+    }
+
+    if (toggleResetPanelBtn && loginResetPanel) {
+      toggleResetPanelBtn.addEventListener('click', function () {
+        loginResetPanel.hidden = !loginResetPanel.hidden;
+      });
+    }
+
+    if (resetBrowserStateBtn) {
+      resetBrowserStateBtn.addEventListener('click', function () {
+        Api.resetBrowserConnection();
+        if (gsUrlInput) gsUrlInput.value = getActiveScriptUrl();
+        updateModeBadge(badgeEl, bannerEl);
+        if (loginErrorEl) {
+          loginErrorEl.textContent = '';
+          loginErrorEl.hidden = true;
+        }
+        showToast('Koneksi browser, sesi, dan cache lokal berhasil direset.', 'success');
+      });
+    }
+
+    if (resetRequestOtpForm) {
+      resetRequestOtpForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const username = resetOtpUsernameInput ? resetOtpUsernameInput.value.trim() : '';
+        const btn = resetRequestOtpForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        if (resetOtpStatusEl) resetOtpStatusEl.hidden = true;
+
+        try {
+          const res = await Api.requestPasswordReset(username);
+          pendingResetUsername = username.toLowerCase();
+          if (resetOtpStatusEl) {
+            resetOtpStatusEl.textContent = res.message;
+            resetOtpStatusEl.hidden = false;
+          }
+          if (resetConfirmOtpForm) resetConfirmOtpForm.hidden = false;
+          showToast('Kode reset password dikirim ke email.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Gagal mengirim kode reset ke email.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    if (resetConfirmOtpForm) {
+      resetConfirmOtpForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const username = pendingResetUsername || (resetOtpUsernameInput ? resetOtpUsernameInput.value.trim() : '');
+        const code = resetOtpCodeInput ? resetOtpCodeInput.value.trim() : '';
+        const newPass = resetOtpNewPassInput ? resetOtpNewPassInput.value : '';
+        const confirmPass = resetOtpConfirmPassInput ? resetOtpConfirmPassInput.value : '';
+
+        if (newPass.length < 4) {
+          showToast('Password baru minimal 4 karakter.', 'error');
+          return;
+        }
+        if (newPass !== confirmPass) {
+          showToast('Konfirmasi password baru tidak sama.', 'error');
+          return;
+        }
+
+        const btn = resetConfirmOtpForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const msg = await Api.confirmPasswordReset(username, code, newPass);
+          resetConfirmOtpForm.reset();
+          resetConfirmOtpForm.hidden = true;
+          if (resetRequestOtpForm) resetRequestOtpForm.reset();
+          if (resetOtpStatusEl) resetOtpStatusEl.hidden = true;
+          if (loginResetPanel) loginResetPanel.hidden = true;
+          if (loginErrorEl) loginErrorEl.hidden = true;
+          if (loginUsernameInput) loginUsernameInput.value = username;
+          showToast(msg, 'success');
+        } catch (err) {
+          showToast(err.message || 'Gagal memverifikasi kode reset.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
     // Saat tekan Keluar / Logout -> langsung keluar ke Halaman Publik (index.html)
     if (logoutBtn) {
       logoutBtn.addEventListener('click', function () {
         performLogoutRedirect('index.html');
+      });
+    }
+
+    // Form Update Email Akun (Admin & Guru)
+    if (updateEmailForm) {
+      updateEmailForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!activeSession) return;
+        const emailVal = accountEmailInput ? accountEmailInput.value.trim() : '';
+        const btn = updateEmailForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const savedEmail = await Api.updateEmail(
+            { username: activeSession.username, password: activeSession.password },
+            emailVal
+          );
+          activeSession.email = savedEmail;
+          writeAuthSession(activeSession);
+          showToast('Email pemulihan akun berhasil disimpan.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Gagal menyimpan email akun.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       });
     }
 
@@ -1503,6 +1778,7 @@
             {
               username: newUserUsername.value,
               nama: newUserName.value,
+              email: newUserEmail ? newUserEmail.value : '',
               password: newUserPassword.value,
               role: newUserRole.value
             },
