@@ -29,7 +29,7 @@
         <a id="nav-admin-users" href="#kelola-user" class="nav-link" hidden>Tambah User</a>
         <a id="nav-admin-password" href="#rubah-password" class="nav-link" hidden>Rubah Password</a>
         <a id="nav-admin-login" href="#login-admin" class="nav-link nav-cta">Login Akun</a>
-        <button type="button" id="btn-toggle-settings" class="btn btn-secondary btn-sm">Koneksi GS</button>
+        <button type="button" id="btn-toggle-settings" class="btn btn-secondary btn-sm" hidden>Koneksi GS</button>
         <button type="button" id="btn-logout" class="btn btn-danger btn-sm" hidden>Keluar</button>
       </nav>
     </div>
@@ -38,28 +38,9 @@
   <main class="container main-content">
     <div id="demo-banner" class="alert-banner" hidden>
       <div>
-        <strong>Mode Demo Lokal aktif:</strong> Simpan URL Google Apps Script di file <code>.env.local</code> (lalu jalankan <code>node server.js</code>) atau klik <strong>Koneksi GS</strong> di atas untuk terhubung ke <strong>Google Spreadsheet</strong>.
+        <strong>Mode Demo Lokal aktif:</strong> Simpan URL Google Apps Script di file <code>.env.local</code> (lalu jalankan <code>node server.js</code>) atau masuk ke Admin untuk mengatur <strong>Koneksi GS</strong>.
       </div>
     </div>
-
-    <section id="gs-settings-panel" class="panel settings-panel" hidden>
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Pengaturan Koneksi Google Apps Script</h2>
-          <p class="panel-desc">Tempel URL Web App Google Apps Script Anda untuk pengujian cepat di browser (permanen lokal melalui <code>.env.local</code>).</p>
-        </div>
-      </div>
-      <div class="settings-row">
-        <div class="field field-grow">
-          <label for="gs-url-input">URL Web App Google Apps Script</label>
-          <input type="url" id="gs-url-input" placeholder="https://script.google.com/macros/s/.../exec">
-        </div>
-        <div class="settings-actions">
-          <button type="button" id="btn-save-gs-url" class="btn btn-primary">Simpan URL</button>
-          <button type="button" id="btn-reset-gs-url" class="btn btn-secondary">Gunakan Default / Env</button>
-        </div>
-      </div>
-    </section>
 
     <!-- Bagian 1: Form Input Jurnal (Khusus user yang sudah login: admin / guru) -->
     <section id="input-jurnal" class="panel form-panel" hidden>
@@ -186,6 +167,25 @@
 
       <!-- Bagian Akun Aktif (Tampil setelah login untuk role admin & guru) -->
       <div id="account-panel" class="account-stack" hidden>
+        <section id="gs-settings-panel" class="panel settings-panel" hidden>
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Pengaturan Koneksi Google Apps Script</h2>
+              <p class="panel-desc">Tempel URL Web App Google Apps Script Anda untuk pengujian cepat di browser (permanen lokal melalui <code>.env.local</code>).</p>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="field field-grow">
+              <label for="gs-url-input">URL Web App Google Apps Script</label>
+              <input type="url" id="gs-url-input" placeholder="https://script.google.com/macros/s/.../exec">
+            </div>
+            <div class="settings-actions">
+              <button type="button" id="btn-save-gs-url" class="btn btn-primary">Simpan URL</button>
+              <button type="button" id="btn-reset-gs-url" class="btn btn-secondary">Gunakan Default / Env</button>
+            </div>
+          </div>
+        </section>
+
         <div id="admin-only-notice" class="info-banner" hidden>
           <div>
             <strong>Mode Role Admin aktif:</strong> Anda masuk sebagai penginput jurnal. Setiap data yang Anda simpan di form atas otomatis tercatat atas username Anda. Untuk menambah user atau mengganti banner, masuk menggunakan akun ber-role <strong>guru</strong>.

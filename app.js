@@ -1335,6 +1335,8 @@
       if (navBannerLink) navBannerLink.hidden = !isGuru;
       if (navUsersLink) navUsersLink.hidden = !isGuru;
       if (navPasswordLink) navPasswordLink.hidden = !loggedIn;
+      if (toggleSettingsBtn) toggleSettingsBtn.hidden = !loggedIn;
+      if (!loggedIn && settingsPanel) settingsPanel.hidden = true;
       if (navLoginLink) navLoginLink.hidden = loggedIn;
       if (logoutBtn) logoutBtn.hidden = !loggedIn;
       if (accountPanel) accountPanel.hidden = !loggedIn;
