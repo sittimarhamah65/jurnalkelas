@@ -32,6 +32,7 @@
     DEMO_OTP: 'jurnalkelas_demo_otp_v1',
     DEMO_BANNER: 'jurnalkelas_demo_banner_v1',
     CUSTOM_GS_URL: 'jurnalkelas_custom_gs_url',
+    CUSTOM_GS_ENV_BASE: 'jurnalkelas_custom_gs_env_base',
     AUTH_SESSION: 'jurnalkelas_auth_session_v1'
   };
 
@@ -244,23 +245,43 @@
     return (root.__ENV_LOCAL__) || {};
   }
 
-  function getActiveScriptUrl() {
-    if (typeof localStorage !== 'undefined') {
-      const override = localStorage.getItem(STORAGE_KEYS.CUSTOM_GS_URL);
-      if (override && override.trim()) return override.trim();
-    }
+  function getActiveScriptInfo() {
     const envUrl = String(getEnvConfig().APPS_SCRIPT_URL || '').trim();
-    if (envUrl) return envUrl;
-    return String(getConfig().APPS_SCRIPT_URL || '').trim();
+    const cfgUrl = String(getConfig().APPS_SCRIPT_URL || '').trim();
+
+    if (typeof localStorage !== 'undefined') {
+      const override = String(localStorage.getItem(STORAGE_KEYS.CUSTOM_GS_URL) || '').trim();
+      if (override) {
+        const savedBase = localStorage.getItem(STORAGE_KEYS.CUSTOM_GS_ENV_BASE);
+        // Jika .env.local berubah (atau cache lama belum punya base), bersihkan cache lama agar .env.local langsung dipakai
+        if (envUrl && savedBase !== envUrl) {
+          localStorage.removeItem(STORAGE_KEYS.CUSTOM_GS_URL);
+          localStorage.removeItem(STORAGE_KEYS.CUSTOM_GS_ENV_BASE);
+        } else {
+          return { url: override, source: 'cache' };
+        }
+      }
+    }
+
+    if (envUrl) return { url: envUrl, source: 'env' };
+    if (cfgUrl) return { url: cfgUrl, source: 'config' };
+    return { url: '', source: 'demo' };
+  }
+
+  function getActiveScriptUrl() {
+    return getActiveScriptInfo().url;
   }
 
   function setCustomScriptUrl(url) {
     if (typeof localStorage === 'undefined') return;
     const clean = String(url || '').trim();
+    const envUrl = String(getEnvConfig().APPS_SCRIPT_URL || '').trim();
     if (clean) {
       localStorage.setItem(STORAGE_KEYS.CUSTOM_GS_URL, clean);
+      localStorage.setItem(STORAGE_KEYS.CUSTOM_GS_ENV_BASE, envUrl);
     } else {
       localStorage.removeItem(STORAGE_KEYS.CUSTOM_GS_URL);
+      localStorage.removeItem(STORAGE_KEYS.CUSTOM_GS_ENV_BASE);
     }
   }
 
@@ -954,14 +975,19 @@
   }
 
   function updateModeBadge(badgeEl, bannerEl) {
-    const mode = Api.getMode();
+    const info = getActiveScriptInfo();
+    const mode = info.url ? 'spreadsheet' : 'demo';
     if (badgeEl) {
       if (mode === 'spreadsheet') {
-        badgeEl.textContent = 'Terhubung ke Google Spreadsheet';
+        const suffix = info.url.slice(-10);
+        const sourceLabel = info.source === 'env' ? '.env.local' : (info.source === 'cache' ? 'Koneksi GS' : 'config.js');
+        badgeEl.textContent = 'Spreadsheet (' + sourceLabel + ' • ...' + suffix + ')';
         badgeEl.className = 'status-pill status-connected';
+        badgeEl.title = info.url;
       } else {
         badgeEl.textContent = 'Mode Demo Lokal';
         badgeEl.className = 'status-pill status-demo';
+        badgeEl.title = '';
       }
     }
     if (bannerEl) {
@@ -1994,6 +2020,7 @@
     computeStats: computeStats,
     entriesToCsv: entriesToCsv,
     sortEntriesDesc: sortEntriesDesc,
+    getActiveScriptInfo: getActiveScriptInfo,
     Api: Api
   };
 

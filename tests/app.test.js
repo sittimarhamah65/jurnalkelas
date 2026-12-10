@@ -308,10 +308,18 @@ test('Email password reset flow and updateEmail work cleanly', async function ()
   assert.strictEqual(loggedReset.email, 'admin_baru@gmail.com');
 });
 
-test('Api.getMode detects GOOGLE_SCRIPT_BASE_URL from __ENV_LOCAL__', function () {
+test('Api.getMode detects GOOGLE_SCRIPT_BASE_URL from __ENV_LOCAL__ and clears stale localStorage URL', function () {
+  global.localStorage = createMemoryStorage();
+  // Simulasikan cache URL lama dari Koneksi GS sebelum .env.local diperbarui
+  localStorage.setItem('jurnalkelas_custom_gs_url', 'https://script.google.com/macros/s/OLD_URL/exec');
   global.__ENV_LOCAL__ = {
-    APPS_SCRIPT_URL: 'https://script.google.com/macros/s/TEST/exec'
+    APPS_SCRIPT_URL: 'https://script.google.com/macros/s/NEW_ENV_URL/exec'
   };
+
+  const info = JurnalApp.getActiveScriptInfo();
+  assert.strictEqual(info.url, 'https://script.google.com/macros/s/NEW_ENV_URL/exec');
+  assert.strictEqual(info.source, 'env');
+  assert.strictEqual(localStorage.getItem('jurnalkelas_custom_gs_url'), null);
   assert.strictEqual(JurnalApp.Api.getMode(), 'spreadsheet');
   global.__ENV_LOCAL__ = { APPS_SCRIPT_URL: '' };
 });
