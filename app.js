@@ -777,8 +777,18 @@
 
   function performLogoutRedirect(targetPage) {
     writeAuthSession(null);
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+      sessionStorage.removeItem('jurnalkelas_admin_pin_session');
+    }
     if (typeof window !== 'undefined' && window.location) {
-      window.location.href = targetPage || 'index.html';
+      const dest = targetPage || 'index.html';
+      const currentPath = (window.location.pathname || '').split('/').pop() || 'index.html';
+      if (currentPath === dest && !window.location.hash) {
+        window.location.reload();
+      } else {
+        window.location.replace(dest);
+      }
     }
   }
 
@@ -976,6 +986,11 @@
     const navInputLink = document.getElementById('nav-input-jurnal');
     const navBannerLink = document.getElementById('nav-change-banner');
     const navLoginLink = document.getElementById('nav-login-link');
+    if (publicLogoutBtn) {
+      publicLogoutBtn.addEventListener('click', function () {
+        performLogoutRedirect('index.html');
+      });
+    }
     if (session) {
       if (publicUserChip) {
         publicUserChip.textContent = '@' + session.username + ' (' + session.role + ')';
@@ -983,9 +998,6 @@
       }
       if (publicLogoutBtn) {
         publicLogoutBtn.hidden = false;
-        publicLogoutBtn.addEventListener('click', function () {
-          performLogoutRedirect('index.html');
-        });
       }
       if (navInputLink) navInputLink.hidden = false;
       if (navBannerLink && session.role === 'guru') {
@@ -1125,6 +1137,9 @@
     const loginPanel = document.getElementById('admin-login-panel');
     const inputSection = document.getElementById('input-jurnal');
     const navInputLink = document.getElementById('nav-admin-input');
+    const navBannerLink = document.getElementById('nav-admin-banner');
+    const navUsersLink = document.getElementById('nav-admin-users');
+    const navPasswordLink = document.getElementById('nav-admin-password');
     const navLoginLink = document.getElementById('nav-admin-login');
     const loginForm = document.getElementById('login-form');
     const loginUsernameInput = document.getElementById('login-username-input');
@@ -1317,6 +1332,9 @@
       if (loginPanel) loginPanel.hidden = loggedIn;
       if (inputSection) inputSection.hidden = !loggedIn;
       if (navInputLink) navInputLink.hidden = !loggedIn;
+      if (navBannerLink) navBannerLink.hidden = !isGuru;
+      if (navUsersLink) navUsersLink.hidden = !isGuru;
+      if (navPasswordLink) navPasswordLink.hidden = !loggedIn;
       if (navLoginLink) navLoginLink.hidden = loggedIn;
       if (logoutBtn) logoutBtn.hidden = !loggedIn;
       if (accountPanel) accountPanel.hidden = !loggedIn;
@@ -1657,6 +1675,7 @@
 
     // Cek sesi tersimpan saat halaman dibuka
     if (activeSession) {
+      applySessionUI(activeSession);
       Api.login(activeSession.username, activeSession.password)
         .then(function (verifiedUser) {
           const refreshed = {
@@ -1666,7 +1685,6 @@
             password: activeSession.password
           };
           writeAuthSession(refreshed);
-          applySessionUI(refreshed);
         })
         .catch(function () {
           writeAuthSession(null);

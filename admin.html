@@ -25,6 +25,9 @@
         <span id="session-user-badge" class="user-chip" hidden></span>
         <a href="index.html" class="nav-link">Halaman Publik</a>
         <a id="nav-admin-input" href="#input-jurnal" class="nav-link active" aria-current="page" hidden>Input Jurnal</a>
+        <a id="nav-admin-banner" href="#ganti-banner" class="nav-link" hidden>Header Gambar</a>
+        <a id="nav-admin-users" href="#kelola-user" class="nav-link" hidden>Tambah User</a>
+        <a id="nav-admin-password" href="#rubah-password" class="nav-link" hidden>Rubah Password</a>
         <a id="nav-admin-login" href="#login-admin" class="nav-link nav-cta">Login Akun</a>
         <button type="button" id="btn-toggle-settings" class="btn btn-secondary btn-sm">Koneksi GS</button>
         <button type="button" id="btn-logout" class="btn btn-danger btn-sm" hidden>Keluar</button>
@@ -275,15 +278,15 @@
             </div>
           </section>
 
-          <!-- Halaman Ganti Banner Halaman Depan (1920 x 1080 px, Google Drive) -->
+          <!-- Halaman Ganti Banner / Header Gambar Halaman Depan (1920 x 1080 px, Google Drive) -->
           <section id="ganti-banner" class="panel">
             <div class="panel-header">
               <div>
                 <div class="title-with-badge">
-                  <h2 class="panel-title">Ganti Banner Halaman Depan</h2>
-                  <span class="badge-open">Ukuran 1920 &times; 1080 px (16:9)</span>
+                  <h2 class="panel-title">Header Gambar / Banner Halaman Depan</h2>
+                  <span class="badge-open">1920 &times; 1080 px (Google Drive)</span>
                 </div>
-                <p class="panel-desc">Masukkan link gambar yang sudah di-upload ke Google Drive. Pastikan akses file Drive disetel ke <strong>Siapa saja yang memiliki link (Anyone with the link)</strong>.</p>
+                <p class="panel-desc">Masukkan link gambar header dari Google Drive. Pastikan akses file Drive disetel ke <strong>Siapa saja yang memiliki link (Anyone with the link)</strong>.</p>
               </div>
               <a href="index.html" class="btn btn-secondary btn-sm">Lihat Halaman Depan &rarr;</a>
             </div>
@@ -291,17 +294,17 @@
             <form id="banner-form" class="journal-form">
               <div class="form-row-2">
                 <div class="field">
-                  <label for="banner-url-input">Link Gambar Google Drive (1920 &times; 1080 px)</label>
+                  <label for="banner-url-input">Link Input Gambar Header Google Drive (1920 &times; 1080 px)</label>
                   <input type="url" id="banner-url-input" placeholder="https://drive.google.com/file/d/.../view?usp=sharing">
                 </div>
                 <div class="field">
-                  <label for="banner-title-input">Keterangan / Judul Banner (Opsional)</label>
+                  <label for="banner-title-input">Keterangan / Judul Header (Opsional)</label>
                   <input type="text" id="banner-title-input" placeholder="Contoh: Tahun Ajaran 2026/2027">
                 </div>
               </div>
 
               <div class="banner-preview-wrap">
-                <span class="preview-label">Pratinjau Banner Halaman Depan (Rasio 16:9 / 1920 &times; 1080 px):</span>
+                <span class="preview-label">Pratinjau Header Gambar Halaman Depan (Tampilan Ringkas):</span>
                 <div class="banner-frame banner-frame-preview">
                   <img id="preview-banner-img" class="banner-img" alt="Pratinjau banner" hidden>
                   <div id="preview-banner-placeholder" class="banner-default">
